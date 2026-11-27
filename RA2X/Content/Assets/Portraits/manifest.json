@@ -1,0 +1,95 @@
+{
+  "_comment": "RA2X 资产图鉴清单：资产一览页与图片生成共用此表，改这里即可同步两边",
+  "total": 63,
+  "factions": [
+    {
+      "id": "CN",
+      "name": "中国",
+      "en": "CHINA",
+      "motto": "联合作战网络",
+      "assets": [
+        { "code": "CN_INF_001", "name": "解放军", "role": "基础步兵", "cost": 100, "dmg": 12, "cat": "INF", "file": "CN_INF_001.png" },
+        { "code": "CN_INF_002", "name": "工程师", "role": "支援", "cost": 400, "dmg": 0, "cat": "INF", "file": "CN_INF_002.png" },
+        { "code": "CN_INF_003", "name": "南国利剑", "role": "特种兵", "cost": 1200, "dmg": 55, "cat": "INF", "file": "CN_INF_003.png" },
+        { "code": "CN_VEH_001", "name": "99 式主战坦克", "role": "主战坦克", "cost": 900, "dmg": 70, "cat": "VEH", "file": "CN_VEH_001.png" },
+        { "code": "CN_VEH_002", "name": "96 式轻型坦克", "role": "轻型坦克", "cost": 700, "dmg": 55, "cat": "VEH", "file": "CN_VEH_002.png" },
+        { "code": "CN_VEH_003", "name": "ZBD-04 步战车", "role": "步战车", "cost": 800, "dmg": 45, "cat": "VEH", "file": "CN_VEH_003.png" },
+        { "code": "CN_VEH_004", "name": "95 式自行高炮", "role": "特色防空车", "cost": 800, "dmg": 40, "cat": "VEH", "file": "CN_VEH_004.png" },
+        { "code": "CN_AIR_001", "name": "歼-20", "role": "制空战机", "cost": 1400, "dmg": 68, "cat": "AIR", "file": "CN_AIR_001.png" },
+        { "code": "CN_AIR_002", "name": "翼龙无人机", "role": "侦察/打击", "cost": 800, "dmg": 35, "cat": "AIR", "file": "CN_AIR_002.png" },
+        { "code": "CN_AIR_003", "name": "直-10", "role": "武装直升机", "cost": 1100, "dmg": 50, "cat": "AIR", "file": "CN_AIR_003.png" },
+        { "code": "CN_AIR_004", "name": "轰-6", "role": "战略轰炸", "cost": 2000, "dmg": 100, "cat": "AIR", "file": "CN_AIR_004.png" },
+        { "code": "CN_BLD_001", "name": "兵营", "role": "训练步兵", "cost": 500, "hp": 800, "cat": "BLD", "file": "CN_BLD_001.png" },
+        { "code": "CN_BLD_002", "name": "战车工厂", "role": "生产载具", "cost": 2000, "hp": 1000, "cat": "BLD", "file": "CN_BLD_002.png" },
+        { "code": "CN_BLD_003", "name": "机场", "role": "生产/停放空军", "cost": 1500, "hp": 900, "cat": "BLD", "file": "CN_BLD_003.png" },
+        { "code": "CN_BLD_004", "name": "预警雷达", "role": "开地图", "cost": 1000, "hp": 800, "cat": "BLD", "file": "CN_BLD_004.png" },
+        { "code": "CN_DEF_001", "name": "机枪堡", "role": "对地防御", "cost": 400, "hp": 600, "dmg": 20, "cat": "DEF", "file": "CN_DEF_001.png" },
+        { "code": "CN_DEF_002", "name": "防空导弹阵地", "role": "对空防御", "cost": 800, "hp": 600, "dmg": 45, "cat": "DEF", "file": "CN_DEF_002.png" },
+        { "code": "CN_DEF_003", "name": "城墙", "role": "阻挡", "cost": 200, "hp": 500, "dmg": 0, "cat": "DEF", "file": "CN_DEF_003.png" }
+      ]
+    },
+    {
+      "id": "US",
+      "name": "美国",
+      "en": "USA",
+      "motto": "战场数据链",
+      "assets": [
+        { "code": "US_INF_001", "name": "美国大兵", "role": "基础步兵", "cost": 200, "dmg": 15, "cat": "INF", "file": "US_INF_001.png" },
+        { "code": "US_INF_002", "name": "工程师", "role": "支援", "cost": 500, "dmg": 0, "cat": "INF", "file": "US_INF_002.png" },
+        { "code": "US_INF_003", "name": "海豹", "role": "特种兵", "cost": 1000, "dmg": 45, "cat": "INF", "file": "US_INF_003.png" },
+        { "code": "US_VEH_001", "name": "M1A2 艾布拉姆斯", "role": "主战坦克", "cost": 1000, "dmg": 80, "cat": "VEH", "file": "US_VEH_001.png" },
+        { "code": "US_VEH_002", "name": "M10 布克", "role": "轻型坦克", "cost": 750, "dmg": 58, "cat": "VEH", "file": "US_VEH_002.png" },
+        { "code": "US_VEH_003", "name": "布雷德利", "role": "步战车", "cost": 800, "dmg": 45, "cat": "VEH", "file": "US_VEH_003.png" },
+        { "code": "US_VEH_004", "name": "LAV-AD 防空车", "role": "特色防空车", "cost": 900, "dmg": 42, "cat": "VEH", "file": "US_VEH_004.png" },
+        { "code": "US_AIR_001", "name": "F-22", "role": "制空战机", "cost": 1400, "dmg": 70, "cat": "AIR", "file": "US_AIR_001.png" },
+        { "code": "US_AIR_002", "name": "捕食者无人机", "role": "侦察/打击", "cost": 900, "dmg": 38, "cat": "AIR", "file": "US_AIR_002.png" },
+        { "code": "US_AIR_003", "name": "阿帕奇", "role": "武装直升机", "cost": 1200, "dmg": 52, "cat": "AIR", "file": "US_AIR_003.png" },
+        { "code": "US_AIR_004", "name": "B-2 幽灵", "role": "战略轰炸", "cost": 2400, "dmg": 110, "cat": "AIR", "file": "US_AIR_004.png" },
+        { "code": "US_BLD_001", "name": "兵营", "role": "训练步兵", "cost": 500, "hp": 800, "cat": "BLD", "file": "US_BLD_001.png" },
+        { "code": "US_BLD_002", "name": "战车工厂", "role": "生产载具", "cost": 2000, "hp": 1000, "cat": "BLD", "file": "US_BLD_002.png" },
+        { "code": "US_BLD_003", "name": "空军基地", "role": "生产/停放空军", "cost": 1800, "hp": 900, "cat": "BLD", "file": "US_BLD_003.png" },
+        { "code": "US_BLD_004", "name": "卫星地面站", "role": "开地图", "cost": 1200, "hp": 800, "cat": "BLD", "file": "US_BLD_004.png" },
+        { "code": "US_DEF_001", "name": "机枪堡", "role": "对地防御", "cost": 400, "hp": 550, "dmg": 20, "cat": "DEF", "file": "US_DEF_001.png" },
+        { "code": "US_DEF_002", "name": "防空导弹阵地", "role": "对空防御", "cost": 900, "hp": 600, "dmg": 48, "cat": "DEF", "file": "US_DEF_002.png" },
+        { "code": "US_DEF_003", "name": "城墙", "role": "阻挡", "cost": 200, "hp": 500, "dmg": 0, "cat": "DEF", "file": "US_DEF_003.png" }
+      ]
+    },
+    {
+      "id": "RU",
+      "name": "俄罗斯",
+      "en": "RUSSIA",
+      "motto": "超压火力",
+      "assets": [
+        { "code": "RU_INF_001", "name": "俄罗斯战士", "role": "基础步兵", "cost": 100, "dmg": 13, "cat": "INF", "file": "RU_INF_001.png" },
+        { "code": "RU_INF_002", "name": "工程师", "role": "支援", "cost": 500, "dmg": 0, "cat": "INF", "file": "RU_INF_002.png" },
+        { "code": "RU_INF_003", "name": "格鲁乌", "role": "特种兵", "cost": 1100, "dmg": 50, "cat": "INF", "file": "RU_INF_003.png" },
+        { "code": "RU_VEH_001", "name": "T-90 主战坦克", "role": "主战坦克", "cost": 950, "dmg": 75, "cat": "VEH", "file": "RU_VEH_001.png" },
+        { "code": "RU_VEH_002", "name": "T-72B3", "role": "轻型坦克", "cost": 720, "dmg": 56, "cat": "VEH", "file": "RU_VEH_002.png" },
+        { "code": "RU_VEH_003", "name": "BMPT 终结者", "role": "步战车", "cost": 1100, "dmg": 55, "cat": "VEH", "file": "RU_VEH_003.png" },
+        { "code": "RU_VEH_004", "name": "通古斯卡", "role": "特色防空车", "cost": 900, "dmg": 45, "cat": "VEH", "file": "RU_VEH_004.png" },
+        { "code": "RU_AIR_001", "name": "苏-57", "role": "多用途战机", "cost": 1300, "dmg": 65, "cat": "AIR", "file": "RU_AIR_001.png" },
+        { "code": "RU_AIR_002", "name": "米-28 浩劫", "role": "武装直升机", "cost": 1100, "dmg": 55, "cat": "AIR", "file": "RU_AIR_002.png" },
+        { "code": "RU_AIR_003", "name": "海雕无人机", "role": "侦察", "cost": 700, "dmg": 20, "cat": "AIR", "file": "RU_AIR_003.png" },
+        { "code": "RU_AIR_004", "name": "图-160", "role": "战略轰炸", "cost": 2600, "dmg": 120, "cat": "AIR", "file": "RU_AIR_004.png" },
+        { "code": "RU_BLD_001", "name": "兵营", "role": "训练步兵", "cost": 500, "hp": 800, "cat": "BLD", "file": "RU_BLD_001.png" },
+        { "code": "RU_BLD_002", "name": "战车工厂", "role": "生产载具", "cost": 2000, "hp": 1100, "cat": "BLD", "file": "RU_BLD_002.png" },
+        { "code": "RU_BLD_003", "name": "前线机场", "role": "生产/停放空军", "cost": 1600, "hp": 950, "cat": "BLD", "file": "RU_BLD_003.png" },
+        { "code": "RU_BLD_004", "name": "远程警戒雷达", "role": "开地图", "cost": 1000, "hp": 800, "cat": "BLD", "file": "RU_BLD_004.png" },
+        { "code": "RU_DEF_001", "name": "机枪堡", "role": "对地防御", "cost": 450, "hp": 650, "dmg": 22, "cat": "DEF", "file": "RU_DEF_001.png" },
+        { "code": "RU_DEF_002", "name": "防空导弹阵地", "role": "对空防御", "cost": 1000, "hp": 650, "dmg": 50, "cat": "DEF", "file": "RU_DEF_002.png" },
+        { "code": "RU_DEF_003", "name": "城墙", "role": "阻挡", "cost": 200, "hp": 550, "dmg": 0, "cat": "DEF", "file": "RU_DEF_003.png" }
+      ]
+    }
+  ],
+  "generic": [
+    { "code": "GEN_BLD_001", "name": "建造中心", "role": "基地核心，可打包移动", "cat": "BLD", "file": "GEN_BLD_001.png" },
+    { "code": "GEN_BLD_002", "name": "矿石精炼厂", "role": "矿车卸货点", "cat": "BLD", "file": "GEN_BLD_002.png" },
+    { "code": "GEN_VEH_001", "name": "采矿车", "role": "通用经济单位", "cat": "VEH", "file": "GEN_VEH_001.png" },
+    { "code": "GEN_BLD_005", "name": "火力发电厂", "role": "基础供电设施", "cat": "BLD", "file": "GEN_BLD_005.png" },
+    { "code": "GEN_BLD_006", "name": "核能发电厂", "role": "高级供电设施", "cat": "BLD", "file": "GEN_BLD_006.png" },
+    { "code": "GEN_BLD_004", "name": "桥梁控制站", "role": "可炸毁/修复的地图机制", "cat": "BLD", "file": "GEN_BLD_004.png" },
+    { "code": "GEN_NEU_001", "name": "民用建筑群", "role": "可驻守、可摧毁", "cat": "BLD", "file": "GEN_NEU_001.png" },
+    { "code": "GEN_NEU_002", "name": "油井", "role": "中立资源点", "cat": "BLD", "file": "GEN_NEU_002.png" },
+    { "code": "GEN_FX_001", "name": "通用爆炸特效包", "role": "3 档规模特效", "cat": "FX", "file": "GEN_FX_001.png" }
+  ]
+}

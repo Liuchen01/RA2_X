@@ -1,0 +1,54 @@
+﻿#pragma once
+
+#include "CoreMinimal.h"
+#include "StrategyHUD.h"
+#include "CombatHUD.generated.h"
+
+class ACombatUnit;
+class APrototypeGameMode;
+
+/**
+ * 战斗原型 HUD：血条 + 存活计数 + 经济面板 + 胜负结算。
+ * 不创建 UMG，全部使用 AHUD 即时绘制。
+ */
+UCLASS()
+class ACombatHUD : public AStrategyHUD
+{
+	GENERATED_BODY()
+
+public:
+	ACombatHUD();
+
+	virtual void BeginPlay() override;
+	virtual void DrawHUD() override;
+
+protected:
+	virtual void NotifyHitBoxClick(FName BoxName) override;
+
+	void DrawHealthBar(ACombatUnit* Unit);
+	void DrawForceCounter(int32 FriendlyAlive, int32 EnemyAlive);
+	void DrawSelectionBox();
+	void DrawMatchup(const APrototypeGameMode* GameMode);
+	void DrawEconomyPanel(const APrototypeGameMode* GameMode);
+	void DrawResourceNodes();
+	void DrawSelectionInfo();
+	void DrawTopBarControls();
+	void DrawPauseOverlay();
+	void DrawMatchResult();
+
+	static constexpr float BarWidth = 46.0f;
+	static constexpr float BarHeight = 4.0f;
+	static constexpr float MaxDrawDistance = 5000.0f;
+
+	FString PlayerFaction = TEXT("CN");
+
+	FVector2D ReturnButtonPos = FVector2D::ZeroVector;
+	FVector2D ReturnButtonSize = FVector2D::ZeroVector;
+
+	FVector2D PauseButtonPos = FVector2D::ZeroVector;
+	FVector2D PauseButtonSize = FVector2D::ZeroVector;
+	FVector2D RestartButtonPos = FVector2D::ZeroVector;
+	FVector2D RestartButtonSize = FVector2D::ZeroVector;
+	FVector2D MenuButtonPos = FVector2D::ZeroVector;
+	FVector2D MenuButtonSize = FVector2D::ZeroVector;
+};

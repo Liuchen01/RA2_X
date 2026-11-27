@@ -1,0 +1,34 @@
+# Unreal Engine generated files
+RA2X/Binaries/
+RA2X/Build/
+RA2X/DerivedDataCache/
+RA2X/Intermediate/
+RA2X/Saved/
+RA2X/.vs/
+RA2X/RA2X.sln
+
+# Local/user-specific Unreal files
+RA2X/Config/DefaultEngine.ini.bak
+RA2X/Config/DefaultEditorPerProjectUserSettings.ini
+RA2X/Content/Developers/
+RA2X/Content/Collections/
+
+# Local agent/tool state
+.agents/
+.codex_patch.txt
+
+# IDE files
+*.suo
+*.user
+*.userosscache
+*.VC.db
+*.VC.opendb
+*.sdf
+*.opensdf
+*.opendb
+
+# Logs and OS files
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
