@@ -7,8 +7,8 @@
 
 namespace
 {
-	const TCHAR* CubeMeshPath = TEXT("/Engine/BasicShapes/Cube.Cube");
-	const TCHAR* BasicMaterialPath = TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial");
+	const TCHAR* ResourceCubeMeshPath = TEXT("/Engine/BasicShapes/Cube.Cube");
+	const TCHAR* ResourceBasicMaterialPath = TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial");
 }
 
 AResourceNode::AResourceNode()
@@ -101,7 +101,7 @@ void AResourceNode::ApplyVisual()
 
 	if (!Mesh->GetStaticMesh())
 	{
-		if (UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, CubeMeshPath))
+		if (UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, ResourceCubeMeshPath))
 		{
 			Mesh->SetStaticMesh(Cube);
 		}
@@ -109,7 +109,7 @@ void AResourceNode::ApplyVisual()
 
 	if (!Material)
 	{
-		if (UMaterialInterface* BaseMaterial = LoadObject<UMaterialInterface>(nullptr, BasicMaterialPath))
+		if (UMaterialInterface* BaseMaterial = LoadObject<UMaterialInterface>(nullptr, ResourceBasicMaterialPath))
 		{
 			Material = UMaterialInstanceDynamic::Create(BaseMaterial, this);
 			Mesh->SetMaterial(0, Material);

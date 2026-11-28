@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
@@ -39,6 +39,8 @@ struct FBuildingRecord
 	TWeakObjectPtr<ACombatUnit> Actor;
 	FString AssetCode;
 	bool bComplete = false;
+	float RemainingSeconds = 0.0f;
+	float TotalSeconds = 0.0f;
 };
 
 /** 建造栏选项 */
@@ -80,8 +82,8 @@ public:
 	FString GetMapName() const;
 	int32 GetStartMoney() const { return StartMoney; }
 
-	/** 重开时复用当前地图、阵营与资金配置 */
-	FString GetMatchOptions() const { return OptionsString; }
+	/** 重开时复用当前地图、阵营与资金配置；不携带读档参数 */
+	FString GetMatchOptions() const;
 
 	/** AI 是否已从集结转入进攻 */
 	bool IsEnemyAttacking() const;
@@ -91,6 +93,13 @@ public:
 
 	/** 指定阵营当前采矿速率，用于 HUD 估算显示 */
 	int32 GetFactionIncome(const FString& FactionId) const;
+
+	/** 通用生产队首名称，供 HUD 显示 */
+	FString GetFactionGenericQueueName(const FString& FactionId) const;
+
+	/** 玩家建造中的建筑数量与进度，供 HUD 显示 */
+	int32 GetPlayerBuildingCount() const;
+	float GetPlayerBuildingProgress() const;
 
 	/** 地图上尚未采空的矿脉数量 */
 	int32 GetRemainingResourceNodeCount() const;
@@ -121,6 +130,11 @@ public:
 
 	/** 当前阵营队首的兵种档位；无队列返回 INDEX_NONE */
 	int32 GetFactionQueueTier(const FString& FactionId) const;
+
+	/** 通用生产队列信息，供 HUD 显示载具 / 空军 */
+	int32 GetFactionGenericQueueCount(const FString& FactionId) const;
+	float GetFactionGenericQueueRemaining(const FString& FactionId) const;
+	FString GetFactionGenericQueueCode(const FString& FactionId) const;
 
 	/** 指定阵营某档步兵的造价 */
 	int32 GetInfantryCost(const FString& FactionId, int32 Tier) const;
@@ -162,9 +176,18 @@ public:
 	bool HasCompletedBuilding(const FString& FactionId, const FString& AssetCode) const;
 	bool HasBuildingRole(const FString& FactionId, const FString& RoleKeyword) const;
 
+	/** 某阵营电力；不足时生产减速 */
+	int32 GetFactionPower(const FString& FactionId) const;
+	int32 GetFactionPowerCapacity(const FString& FactionId) const;
+	int32 GetFactionPowerUse(const FString& FactionId) const;
+
 	/** 存档 / 读档 */
 	bool ExportSaveState(FString& OutJson) const;
 	bool ImportSaveState(const FString& Json);
+
+	/** 战斗内快捷存档：写入 MenuStore 槽位并保存完整局面 JSON */
+	bool SaveMatchToSlot(int32 SlotIndex, const FString& CampaignName, const FString& FactionLabel);
+	static bool LoadMatchStateFromSlot(int32 SlotIndex, FString& OutJson);
 
 	/** 建筑放置 */
 	bool IsPlacingBuilding() const { return !PendingBuildingCode.IsEmpty(); }
@@ -228,8 +251,9 @@ protected:
 	/** 刷新玩家可用建造列表 */
 	void RebuildBuildOptions();
 
-	/** 敌方最小经济 AI：维持采矿并按资金训练步兵 */
+	/** 敌方经济 / 建造树 / 生产 AI */
 	void UpdateEnemyEconomy();
+	bool TryBuildAIBuilding(const FString& AssetCode);
 
 	/** 找到离指定位置最近的未采空矿脉 */
 	AResourceNode* FindNearestResourceNode(const FVector& Location) const;
@@ -317,11 +341,18 @@ protected:
 	/** 等待放置的建筑 */
 	FString PendingBuildingCode;
 
+	/** 可序列化的存档状态；存档槽位索引与元数据在 MenuStore */
+	UPROPERTY()
+	FString LastSaveJson;
+
 	/** 玩家电力 / 人口缓存 */
 	mutable int32 CachedPower = 0;
 	mutable int32 CachedPowerCapacity = 0;
 	mutable int32 CachedPopulation = 0;
 	mutable int32 CachedPopulationCap = 0;
+
+	/** 读档时由 URL 传入的待恢复存档文件 */
+	FString PendingLoadJson;
 
 	/** 从 URL 解析出的对局配置 */
 	FString PlayerFaction = TEXT("CN");

@@ -1,7 +1,8 @@
-﻿#pragma once
+#pragma once
 
 #include "CoreMinimal.h"
 #include "StrategyHUD.h"
+#include "PrototypeGameMode.h"
 #include "CombatHUD.generated.h"
 
 class ACombatUnit;
@@ -50,6 +51,16 @@ protected:
 	static constexpr float MaxDrawDistance = 5000.0f;
 
 	FString PlayerFaction = TEXT("CN");
+
+	/** 右侧建造栏当前页：0=单位，1=建筑 */
+	int32 BuildPage = 0;
+
+	/** 每个分类的滚动偏移 */
+	int32 UnitScrollOffset = 0;
+	int32 BuildingScrollOffset = 0;
+
+	/** 当前分类列表顶部，用于滚动按钮命中判断 */
+	float BuildListTop = 210.0f;
 
 	FVector2D ReturnButtonPos = FVector2D::ZeroVector;
 	FVector2D ReturnButtonSize = FVector2D::ZeroVector;

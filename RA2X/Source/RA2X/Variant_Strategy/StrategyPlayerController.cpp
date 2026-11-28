@@ -21,6 +21,7 @@
 #include "Combat/PrototypeGameMode.h"
 #include "Combat/ResourceNode.h"
 #include "Combat/CombatHUD.h"
+#include "UI/MenuStore.h"
 
 AStrategyPlayerController::AStrategyPlayerController()
 {
@@ -90,6 +91,11 @@ void AStrategyPlayerController::OnPossess(APawn* InPawn)
 	ControlledPawn = Cast<AStrategyPawn>(InPawn);
 	check(ControlledPawn);
 
+	// 读取设置中的镜头手感倍率
+	const FMenuSettings Settings = MenuStore::LoadSettings();
+	CameraMoveSpeedMultiplier = Settings.CameraMoveSpeed;
+	CameraZoomSpeedMultiplier = Settings.CameraZoomSpeed;
+
 	// set the zoom level from the pawn's camera
 	DefaultZoom = CameraZoom = ControlledPawn->GetCamera()->OrthoWidth;
 
@@ -126,19 +132,23 @@ bool AStrategyPlayerController::InputKey(const FInputKeyEventArgs& Params)
 
 		if (GameMode)
 		{
-			if (Params.Key == EKeys::One)
+			const TArray<FBuildOption> Options = GameMode->GetPlayerBuildOptions();
+			const int32 HotkeyIndex = Params.Key == EKeys::One ? 0
+				: Params.Key == EKeys::Two ? 1
+				: Params.Key == EKeys::Three ? 2
+				: Params.Key == EKeys::Four ? 3
+				: Params.Key == EKeys::Five ? 4
+				: Params.Key == EKeys::Six ? 5
+				: Params.Key == EKeys::Seven ? 6
+				: Params.Key == EKeys::Eight ? 7
+				: Params.Key == EKeys::Nine ? 8
+				: INDEX_NONE;
+			if (HotkeyIndex != INDEX_NONE)
 			{
-				GameMode->TryTrainPlayerInfantry(0);
-				return true;
-			}
-			if (Params.Key == EKeys::Two)
-			{
-				GameMode->TryTrainPlayerInfantry(1);
-				return true;
-			}
-			if (Params.Key == EKeys::Three)
-			{
-				GameMode->TryTrainPlayerInfantry(2);
+				if (Options.IsValidIndex(HotkeyIndex))
+				{
+					GameMode->TryBuildPlayerAsset(Options[HotkeyIndex].AssetCode);
+				}
 				return true;
 			}
 		}
@@ -418,17 +428,19 @@ void AStrategyPlayerController::MoveCamera(const FInputActionValue& Value)
 	ForwardRot.Roll = 0.0f;
 
 	// add the forward input
-	ControlledPawn->AddMovementInput(ForwardRot.RotateVector(FVector::ForwardVector), InputVector.X + InputVector.Y);
+	ControlledPawn->AddMovementInput(ForwardRot.RotateVector(FVector::ForwardVector),
+		(InputVector.X + InputVector.Y) * CameraMoveSpeedMultiplier);
 
 	// add the right input
-	ControlledPawn->AddMovementInput(RightRot.RotateVector(FVector::RightVector), InputVector.X - InputVector.Y);
+	ControlledPawn->AddMovementInput(RightRot.RotateVector(FVector::RightVector),
+		(InputVector.X - InputVector.Y) * CameraMoveSpeedMultiplier);
 
 }
 
 void AStrategyPlayerController::ZoomCamera(const FInputActionValue& Value)
 {
 	// scale the input and subtract from the current zoom level
-	float ZoomLevel = CameraZoom - (Value.Get<float>() * ZoomScaling);
+	float ZoomLevel = CameraZoom - (Value.Get<float>() * ZoomScaling * CameraZoomSpeedMultiplier);
 
 	// clamp to min/max zoom levels
 	CameraZoom = FMath::Clamp(ZoomLevel, MinZoomLevel, MaxZoomLevel);
@@ -900,7 +912,7 @@ bool AStrategyPlayerController::TryIssueAttackCommand()
 	for (AStrategyUnit* SelectedUnit : ControlledUnits)
 	{
 		ACombatUnit* Attacker = Cast<ACombatUnit>(SelectedUnit);
-		if (!Attacker || Attacker->IsDead() || !Attacker->CanAttack())
+		if (!Attacker || Attacker->IsDead() || !Attacker->CanAttackTarget(HitEnemy))
 		{
 			continue;
 		}

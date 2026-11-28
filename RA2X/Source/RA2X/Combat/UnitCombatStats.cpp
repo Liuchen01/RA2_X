@@ -1,4 +1,4 @@
-﻿#include "UnitCombatStats.h"
+#include "UnitCombatStats.h"
 
 #include "UI/MenuData.h"
 
@@ -18,6 +18,8 @@ namespace
 		float FireInterval = 1.0f;
 		float MoveSpeed = 400.0f;
 		bool bCanAttack = false;
+		bool bCanTargetAir = true;
+		bool bCanTargetGround = true;
 		FVector BodyScale = FVector(1.0f, 1.0f, 1.0f);
 		float BodyZOffset = 0.0f;
 	};
@@ -38,6 +40,7 @@ namespace
 			Preset.BodyScale = FVector(0.50f, 0.50f, 1.00f);
 			Preset.BodyZOffset = 0.0f;
 			Preset.MoveSpeed = 400.0f;
+			Preset.bCanTargetAir = false;
 
 			if (Role.Contains(TEXT("基础步兵")))
 			{
@@ -75,6 +78,7 @@ namespace
 			Preset.BodyScale = FVector(1.90f, 1.20f, 0.70f);	// 轻型坦克的兜底
 			Preset.BodyZOffset = 0.0f;
 			Preset.MoveSpeed = 350.0f;
+			Preset.bCanTargetAir = false;
 
 			if (Role.Contains(TEXT("主战坦克")))
 			{
@@ -111,6 +115,8 @@ namespace
 				Preset.MoveSpeed = 430.0f;
 				Preset.BodyScale = FVector(1.70f, 1.10f, 0.90f);	// 170×110×90，雷达天线更高
 				Preset.bCanAttack = true;
+				Preset.bCanTargetAir = true;
+				Preset.bCanTargetGround = false;
 			}
 			else
 			{
@@ -171,6 +177,7 @@ namespace
 		// ---------------------------------------------------------------- 建筑
 		if (Cat == EAssetCat::Building)
 		{
+			Preset.bCanTargetAir = false;
 			Preset.BodyScale = FVector(2.4f, 2.4f, 1.6f);
 			Preset.BodyZOffset = 0.0f;
 			Preset.MaxHp = 800;			// 下面会被 MenuData 的 Hp 覆盖
@@ -191,6 +198,17 @@ namespace
 			Preset.FireInterval = 1.2f;
 			Preset.MoveSpeed = 0.0f;
 			Preset.bCanAttack = true;
+
+			if (Role.Contains(TEXT("对空")))
+			{
+				Preset.bCanTargetGround = false;
+				Preset.AttackRange = 1200.0f;
+				Preset.FireInterval = 0.8f;
+			}
+			else if (Role.Contains(TEXT("对地")))
+			{
+				Preset.bCanTargetAir = false;
+			}
 			return Preset;
 		}
 
@@ -252,6 +270,8 @@ namespace
 			Stats.FireInterval = Preset.FireInterval;
 			Stats.MoveSpeed = Preset.MoveSpeed;
 			Stats.bCanAttack = Preset.bCanAttack;
+			Stats.bCanTargetAir = Preset.bCanTargetAir;
+			Stats.bCanTargetGround = Preset.bCanTargetGround;
 			Stats.BodyScale = Preset.BodyScale;
 			Stats.BodyZOffset = Preset.BodyZOffset;
 
@@ -267,6 +287,16 @@ namespace
 			if (Entry.Hp != INDEX_NONE)
 			{
 				Stats.MaxHp = Entry.Hp;
+			}
+
+			// 制空机只打空军，轰炸机只打地面；其余空军可对空对地。
+			if (Entry.Cat == EAssetCat::Air && Entry.Role.Contains(TEXT("制空")))
+			{
+				Stats.bCanTargetGround = false;
+			}
+			if (Entry.Cat == EAssetCat::Air && Entry.Role.Contains(TEXT("轰炸")))
+			{
+				Stats.bCanTargetAir = false;
 			}
 
 			// 有射程但没伤害的（城墙）算不能攻击

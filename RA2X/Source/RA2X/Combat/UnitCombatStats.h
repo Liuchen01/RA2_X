@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "CoreMinimal.h"
 #include "UnitCombatStats.generated.h"
@@ -42,6 +42,14 @@ struct FUnitCombatStats
 	/** 能不能攻击（工程师、建筑不能） */
 	UPROPERTY()
 	bool bCanAttack = false;
+
+	/** 是否可攻击空中目标 */
+	UPROPERTY()
+	bool bCanTargetAir = true;
+
+	/** 是否可攻击地面目标 */
+	UPROPERTY()
+	bool bCanTargetGround = true;
 
 	/** 单位体型缩放，用来把同一个 Cube 捏成坦克 / 步兵 / 建筑 */
 	UPROPERTY()

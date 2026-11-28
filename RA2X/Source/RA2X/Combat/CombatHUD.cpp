@@ -227,6 +227,70 @@ void ACombatHUD::DrawMatchup(const APrototypeGameMode* GameMode)
 		24.0f, Canvas->SizeY - 30.0f, nullptr, 0.95f);
 }
 
+void ACombatHUD::DrawBuildCategory(const APrototypeGameMode* GameMode, const TCHAR* Title,
+	const TArray<FBuildOption>& Options, float& InOutY, float X, float Width,
+	const TCHAR* HitBoxPrefix, int32 HotkeyBase)
+{
+	if (!Canvas || !GameMode)
+	{
+		return;
+	}
+
+	DrawText(Title, FLinearColor(0.91f, 0.64f, 0.24f), X, InOutY, nullptr, 0.92f);
+	InOutY += 22.0f;
+
+	const float RowHeight = 34.0f;
+	const float RowGap = 4.0f;
+	const float BottomLimit = Canvas->SizeY - 152.0f;
+	const int32 VisibleRows = FMath::Max(1, FMath::FloorToInt((BottomLimit - InOutY) / (RowHeight + RowGap)));
+	const int32 MaxOffset = FMath::Max(0, Options.Num() - VisibleRows);
+	int32& ScrollOffset = FCString::Strcmp(HitBoxPrefix, TEXT("Unit")) == 0
+		? UnitScrollOffset : BuildingScrollOffset;
+	ScrollOffset = FMath::Clamp(ScrollOffset, 0, MaxOffset);
+
+	for (int32 Index = ScrollOffset; Index < Options.Num() && Index < ScrollOffset + VisibleRows; ++Index)
+	{
+		const FBuildOption& Option = Options[Index];
+		const float RowY = InOutY + (Index - ScrollOffset) * (RowHeight + RowGap);
+		const bool bAffordable = GameMode->GetFactionGold(GameMode->GetPlayerFaction()) >= Option.Cost;
+		const bool bUnlocked = Option.RequiredBuilding.IsEmpty()
+			|| GameMode->HasCompletedBuilding(GameMode->GetPlayerFaction(), Option.RequiredBuilding)
+			|| GameMode->HasBuildingRole(GameMode->GetPlayerFaction(), Option.RequiredBuilding);
+
+		DrawRect(bAffordable && bUnlocked
+			? FLinearColor(0.91f, 0.64f, 0.24f, 0.13f)
+			: FLinearColor(0.15f, 0.15f, 0.15f, 0.48f),
+			X, RowY, Width, RowHeight);
+		DrawRect(FLinearColor(0.91f, 0.64f, 0.24f, bAffordable && bUnlocked ? 0.55f : 0.15f),
+			X, RowY + RowHeight - 1.0f, Width, 1.0f);
+
+		const int32 Hotkey = HotkeyBase + (Index - ScrollOffset);
+		if (Hotkey >= 1 && Hotkey <= 9)
+		{
+			DrawText(FString::FromInt(Hotkey), FLinearColor(0.96f, 0.90f, 0.68f),
+				X + 6.0f, RowY + 9.0f, nullptr, 0.85f);
+		}
+
+		const FLinearColor TextColor = bAffordable && bUnlocked
+			? FLinearColor(0.95f, 0.92f, 0.82f)
+			: FLinearColor(0.47f, 0.45f, 0.41f);
+		DrawText(Option.Name, TextColor, X + 25.0f, RowY + 4.0f, nullptr, 0.82f);
+		DrawText(FString::Printf(TEXT("%d 金  %.0fs%s"), Option.Cost, Option.BuildSeconds,
+			bUnlocked ? TEXT("") : TEXT("  未解锁")), TextColor, X + 25.0f, RowY + 18.0f, nullptr, 0.66f);
+
+		AddHitBox(FVector2D(X, RowY), FVector2D(Width, RowHeight),
+			FName(*(FString(HitBoxPrefix) + Option.AssetCode)), true, 70);
+	}
+
+	InOutY += VisibleRows * (RowHeight + RowGap) + 4.0f;
+	if (MaxOffset > 0)
+	{
+		DrawText(FString::Printf(TEXT("滚动 %d/%d"), ScrollOffset + 1, MaxOffset + 1),
+			FLinearColor(0.58f, 0.55f, 0.48f), X, InOutY, nullptr, 0.72f);
+		InOutY += 16.0f;
+	}
+}
+
 void ACombatHUD::DrawEconomyPanel(const APrototypeGameMode* GameMode)
 {
 	if (!Canvas || !GameMode)
@@ -236,7 +300,7 @@ void ACombatHUD::DrawEconomyPanel(const APrototypeGameMode* GameMode)
 
 	const float SidebarLeft = GetSidebarLeft();
 	const float SidebarWidth = GetSidebarWidth();
-	const float Pad = 18.0f;
+	const float Pad = 14.0f;
 	const float ContentX = SidebarLeft + Pad;
 	const float ContentW = SidebarWidth - Pad * 2.0f;
 
@@ -244,73 +308,98 @@ void ACombatHUD::DrawEconomyPanel(const APrototypeGameMode* GameMode)
 	const int32 Income = GameMode->GetFactionIncome(GameMode->GetPlayerFaction());
 	const int32 NodesLeft = GameMode->GetRemainingResourceNodeCount();
 	const int32 Miners = GameMode->GetMiningVehicleCount(GameMode->GetPlayerFaction());
+	const int32 Power = GameMode->GetPlayerPower();
+	const int32 PowerCap = GameMode->GetPlayerPowerCapacity();
+	const int32 PowerUse = GameMode->GetFactionPowerUse(GameMode->GetPlayerFaction());
+	const int32 Pop = GameMode->GetPlayerPopulation();
+	const int32 PopCap = GameMode->GetPlayerPopulationCap();
 
-	// ---- 经济头 ----
-	DrawText(TEXT("经济 / ECONOMY"), FLinearColor(0.91f, 0.64f, 0.24f),
-		ContentX, 18.0f, nullptr, 1.15f);
-	DrawText(FString::Printf(TEXT("资金  %d"), Gold),
-		FLinearColor(0.98f, 0.91f, 0.70f), ContentX, 48.0f, nullptr, 1.8f);
-	DrawText(FString::Printf(TEXT("采矿 %d/秒   矿车 %d   矿脉 %d"), Income, Miners, NodesLeft),
-		FLinearColor(0.72f, 0.70f, 0.64f), ContentX, 82.0f, nullptr, 0.95f);
+	// ---- 红警式侧栏头：资金、电力、人口 ----
+	DrawText(TEXT("指挥中心 / COMMAND"), FLinearColor(0.91f, 0.64f, 0.24f),
+		ContentX, 12.0f, nullptr, 1.0f);
+	DrawText(FString::Printf(TEXT("$ %d"), Gold), FLinearColor(0.98f, 0.91f, 0.70f),
+		ContentX, 35.0f, nullptr, 1.65f);
+	DrawText(FString::Printf(TEXT("电力 %d/%d   人口 %d/%d"), PowerCap, PowerUse, Pop, PopCap),
+		Power > 0 ? FLinearColor(0.54f, 0.86f, 0.52f) : FLinearColor(0.92f, 0.36f, 0.28f),
+		ContentX, 67.0f, nullptr, 0.76f);
+	DrawText(FString::Printf(TEXT("采矿 %d/秒  矿车 %d  矿脉 %d"), Income, Miners, NodesLeft),
+		FLinearColor(0.68f, 0.66f, 0.60f), ContentX, 88.0f, nullptr, 0.72f);
 
-	// ---- 建造栏 ----
-	DrawText(TEXT("建造 / BUILD"), FLinearColor(0.91f, 0.64f, 0.24f),
-		ContentX, 126.0f, nullptr, 1.1f);
-
-	const float ButtonX = ContentX;
-	const float ButtonW = ContentW;
-	const float ButtonH = 56.0f;
-	const float ButtonGap = 8.0f;
-	const float ButtonTop = 154.0f;
-	const int32 Costs[] = {
-		GameMode->GetInfantryCost(GameMode->GetPlayerFaction(), 0),
-		GameMode->GetInfantryCost(GameMode->GetPlayerFaction(), 1),
-		GameMode->GetInfantryCost(GameMode->GetPlayerFaction(), 2)
-	};
-	const TCHAR* Labels[] = { TEXT("基础步兵"), TEXT("工程师"), TEXT("特种兵") };
-	const TCHAR* Hotkeys[] = { TEXT("1"), TEXT("2"), TEXT("3") };
-	const float Durations[] = { 1.0f, 2.0f, 5.0f };
-
-	for (int32 Tier = 0; Tier < 3; ++Tier)
+	// ---- 页签 ----
+	const float TabY = 112.0f;
+	const float TabH = 30.0f;
+	const float TabW = ContentW * 0.5f - 2.0f;
+	auto DrawTab = [&](int32 Page, const TCHAR* Label)
 	{
-		const float ButtonY = ButtonTop + Tier * (ButtonH + ButtonGap);
-		const bool bAffordable = Gold >= Costs[Tier];
-		DrawRect(bAffordable ? FLinearColor(0.91f, 0.64f, 0.24f, 0.16f)
-			: FLinearColor(0.18f, 0.18f, 0.17f, 0.42f),
-			ButtonX, ButtonY, ButtonW, ButtonH);
-		DrawRect(FLinearColor(0.91f, 0.64f, 0.24f, bAffordable ? 0.65f : 0.16f),
-			ButtonX, ButtonY + ButtonH - 2.0f, ButtonW, 2.0f);
-		DrawRect(FLinearColor(0.91f, 0.64f, 0.24f, 0.20f), ButtonX, ButtonY, 30.0f, ButtonH);
-		DrawText(Hotkeys[Tier], FLinearColor(0.96f, 0.92f, 0.78f),
-			ButtonX + 10.0f, ButtonY + 18.0f, nullptr, 1.1f);
-		DrawText(Labels[Tier], FLinearColor(0.96f, 0.93f, 0.84f),
-			ButtonX + 42.0f, ButtonY + 10.0f, nullptr, 1.0f);
-		DrawText(FString::Printf(TEXT("%d 金   %.0f 秒"), Costs[Tier], Durations[Tier]),
-			bAffordable ? FLinearColor(0.70f, 0.67f, 0.58f) : FLinearColor(0.45f, 0.43f, 0.39f),
-			ButtonX + 42.0f, ButtonY + 32.0f, nullptr, 0.82f);
-		AddHitBox(FVector2D(ButtonX, ButtonY), FVector2D(ButtonW, ButtonH),
-			FName(*FString::Printf(TEXT("Train%d"), Tier)), true, 70);
-	}
+		const bool bSelected = BuildPage == Page;
+		DrawRect(bSelected ? FLinearColor(0.91f, 0.64f, 0.24f, 0.28f)
+			: FLinearColor(0.14f, 0.14f, 0.14f, 0.65f),
+			ContentX + Page * (TabW + 4.0f), TabY, TabW, TabH);
+		DrawText(Label, bSelected ? FLinearColor(0.98f, 0.91f, 0.70f)
+			: FLinearColor(0.60f, 0.58f, 0.52f),
+			ContentX + Page * (TabW + 4.0f) + 12.0f, TabY + 8.0f, nullptr, 0.84f);
+	};
+	DrawTab(0, TEXT("单位"));
+	DrawTab(1, TEXT("建筑 / 防御"));
+	AddHitBox(FVector2D(ContentX, TabY), FVector2D(TabW, TabH), FName("BuildPageUnits"), true, 75);
+	AddHitBox(FVector2D(ContentX + TabW + 4.0f, TabY), FVector2D(TabW, TabH), FName("BuildPageBuildings"), true, 75);
 
-	float StatusY = ButtonTop + 3.0f * (ButtonH + ButtonGap) + 4.0f;
-	const int32 QueueCount = GameMode->GetFactionQueueCount(GameMode->GetPlayerFaction());
+	const TArray<FBuildOption>& Options = BuildPage == 0
+		? GameMode->GetPlayerBuildOptions() : GameMode->GetPlayerBuildingOptions();
+	const TCHAR* Title = BuildPage == 0 ? TEXT("生产单位") : TEXT("建造设施");
+	const TCHAR* Prefix = BuildPage == 0 ? TEXT("Unit") : TEXT("Build");
+
+	BuildListTop = TabY + TabH + 10.0f;
+	float ListY = BuildListTop;
+	DrawBuildCategory(GameMode, Title, Options, ListY, ContentX, ContentW, Prefix, 1);
+
+	// 滚动按钮固定在列表底部，不遮挡选中面板。
+	const float ScrollY = Canvas->SizeY - 116.0f;
+	const float ScrollW = ContentW * 0.5f - 2.0f;
+	DrawRect(FLinearColor(0.91f, 0.64f, 0.24f, 0.12f), ContentX, ScrollY, ScrollW, 24.0f);
+	DrawRect(FLinearColor(0.91f, 0.64f, 0.24f, 0.12f), ContentX + ScrollW + 4.0f, ScrollY, ScrollW, 24.0f);
+	DrawText(TEXT("▲ 上一页"), FLinearColor(0.74f, 0.70f, 0.60f), ContentX + 10.0f, ScrollY + 5.0f, nullptr, 0.72f);
+	DrawText(TEXT("▼ 下一页"), FLinearColor(0.74f, 0.70f, 0.60f), ContentX + ScrollW + 14.0f, ScrollY + 5.0f, nullptr, 0.72f);
+	AddHitBox(FVector2D(ContentX, ScrollY), FVector2D(ScrollW, 24.0f), FName("BuildScrollUp"), true, 72);
+	AddHitBox(FVector2D(ContentX + ScrollW + 4.0f, ScrollY), FVector2D(ScrollW, 24.0f), FName("BuildScrollDown"), true, 72);
+
+	const int32 QueueCount = GameMode->GetFactionQueueCount(GameMode->GetPlayerFaction())
+		+ GameMode->GetFactionGenericQueueCount(GameMode->GetPlayerFaction());
+	float StatusY = ScrollY + 29.0f;
 	if (QueueCount > 0)
 	{
-		const int32 QueueTier = GameMode->GetFactionQueueTier(GameMode->GetPlayerFaction());
-		const float Remaining = GameMode->GetFactionQueueRemaining(GameMode->GetPlayerFaction());
-		DrawText(FString::Printf(TEXT("生产中：%s  %.1fs  队列 %d"),
-			Labels[FMath::Clamp(QueueTier, 0, 2)], Remaining, QueueCount),
-			FLinearColor(0.91f, 0.64f, 0.24f), ContentX, StatusY, nullptr, 0.9f);
-		StatusY += 24.0f;
+		FString Head = GameMode->GetFactionGenericQueueName(GameMode->GetPlayerFaction());
+		float Remaining = GameMode->GetFactionGenericQueueRemaining(GameMode->GetPlayerFaction());
+		if (Head.IsEmpty())
+		{
+			Head = APrototypeGameMode::GetAssetName(APrototypeGameMode::GetInfantryCode(
+				GameMode->GetPlayerFaction(), GameMode->GetFactionQueueTier(GameMode->GetPlayerFaction())));
+			Remaining = GameMode->GetFactionQueueRemaining(GameMode->GetPlayerFaction());
+		}
+		DrawText(FString::Printf(TEXT("生产中 %s %.1fs · 队列 %d"), *Head, Remaining, QueueCount),
+			FLinearColor(0.91f, 0.64f, 0.24f), ContentX, StatusY, nullptr, 0.72f);
+		StatusY += 15.0f;
 	}
 
-	if (!GameMode->GetLastPlayerTrainMessage().IsEmpty())
+	if (GameMode->IsPlacingBuilding())
+	{
+		DrawText(TEXT("左键放置建筑 · 右键取消"), FLinearColor(0.95f, 0.78f, 0.36f),
+			ContentX, StatusY, nullptr, 0.76f);
+	}
+	else if (GameMode->GetPlayerBuildingCount() > 0)
+	{
+		const float Progress = GameMode->GetPlayerBuildingProgress();
+		DrawText(FString::Printf(TEXT("建造中 %d%%"), FMath::RoundToInt(Progress * 100.0f)),
+			FLinearColor(0.91f, 0.64f, 0.24f), ContentX, StatusY, nullptr, 0.72f);
+		DrawRect(FLinearColor(0.12f, 0.12f, 0.12f, 0.75f), ContentX, StatusY + 15.0f, ContentW, 4.0f);
+		DrawRect(FLinearColor(0.91f, 0.64f, 0.24f, 0.8f), ContentX, StatusY + 15.0f, ContentW * Progress, 4.0f);
+	}
+	else if (!GameMode->GetLastPlayerTrainMessage().IsEmpty())
 	{
 		DrawText(GameMode->GetLastPlayerTrainMessage(),
 			GameMode->DidLastPlayerTrainSucceed()
-				? FLinearColor(0.35f, 0.88f, 0.42f)
-				: FLinearColor(0.90f, 0.32f, 0.26f),
-			ContentX, StatusY, nullptr, 0.88f);
+				? FLinearColor(0.35f, 0.88f, 0.42f) : FLinearColor(0.90f, 0.32f, 0.26f),
+			ContentX, StatusY, nullptr, 0.70f);
 	}
 }
 
@@ -353,9 +442,13 @@ void ACombatHUD::DrawSelectionInfo()
 		}
 
 		const FString& Code = Unit->GetAssetCode();
-		const TCHAR* Kind = Code == TEXT("GEN_VEH_001") ? TEXT("采矿车")
-			: Code.EndsWith(TEXT("_INF_001")) ? TEXT("基础步兵")
-			: Code.EndsWith(TEXT("_INF_002")) ? TEXT("工程师") : TEXT("特种兵");
+		const TCHAR* Kind = Unit->IsHarvester() ? TEXT("采矿车")
+			: Unit->IsEngineer() ? TEXT("工程师")
+			: Unit->IsAir() ? TEXT("空军")
+			: Unit->IsVehicle() ? TEXT("载具")
+			: Unit->IsDefense() ? TEXT("防御")
+			: Unit->IsBuilding() ? TEXT("建筑")
+			: Code.EndsWith(TEXT("_INF_003")) ? TEXT("特种兵") : TEXT("步兵");
 		DrawText(FString::Printf(TEXT("%s  %s  HP %d/%d"),
 			*Unit->GetFactionId(), Kind, Unit->GetCurrentHp(), Unit->GetMaxHp()),
 			FLinearColor(0.80f, 0.78f, 0.72f), X + 10.0f, Y + 30.0f + Index * 24.0f, nullptr, 0.86f);
@@ -373,13 +466,14 @@ void ACombatHUD::DrawTopBarControls()
 	const bool bPaused = PlayerOwner->IsPaused();
 	const float SidebarLeft = GetSidebarLeft();
 	const float SidebarWidth = GetSidebarWidth();
-	const float Gap = 8.0f;
-	const float W = (SidebarWidth - 36.0f - Gap * 2.0f) / 3.0f;
-	const float H = 34.0f;
-	const float Y = Canvas->SizeY - 52.0f;
+	const float Gap = 6.0f;
+	const float W = (SidebarWidth - 36.0f - Gap * 3.0f) / 4.0f;
+	const float H = 30.0f;
+	const float Y = Canvas->SizeY - 46.0f;
 	PauseButtonPos = FVector2D(SidebarLeft + 18.0f, Y);
 	RestartButtonPos = FVector2D(PauseButtonPos.X + W + Gap, Y);
 	MenuButtonPos = FVector2D(RestartButtonPos.X + W + Gap, Y);
+	const FVector2D SaveButtonPos(MenuButtonPos.X + W + Gap, Y);
 	PauseButtonSize = RestartButtonSize = MenuButtonSize = FVector2D(W, H);
 
 	const TCHAR* PauseLabel = bPaused ? TEXT("继续") : TEXT("暂停");
@@ -388,13 +482,16 @@ void ACombatHUD::DrawTopBarControls()
 	DrawRect(ButtonFill, PauseButtonPos.X, PauseButtonPos.Y, W, H);
 	DrawRect(ButtonFill, RestartButtonPos.X, RestartButtonPos.Y, W, H);
 	DrawRect(ButtonFill, MenuButtonPos.X, MenuButtonPos.Y, W, H);
-	DrawText(PauseLabel, ButtonText, PauseButtonPos.X + W * 0.5f - 16.0f, PauseButtonPos.Y + 9.0f, nullptr, 0.9f);
-	DrawText(TEXT("重开"), ButtonText, RestartButtonPos.X + W * 0.5f - 16.0f, RestartButtonPos.Y + 9.0f, nullptr, 0.9f);
-	DrawText(TEXT("菜单"), ButtonText, MenuButtonPos.X + W * 0.5f - 16.0f, MenuButtonPos.Y + 9.0f, nullptr, 0.9f);
+	DrawRect(ButtonFill, SaveButtonPos.X, SaveButtonPos.Y, W, H);
+	DrawText(PauseLabel, ButtonText, PauseButtonPos.X + W * 0.5f - 12.0f, PauseButtonPos.Y + 7.0f, nullptr, 0.78f);
+	DrawText(TEXT("重开"), ButtonText, RestartButtonPos.X + W * 0.5f - 12.0f, RestartButtonPos.Y + 7.0f, nullptr, 0.78f);
+	DrawText(TEXT("菜单"), ButtonText, MenuButtonPos.X + W * 0.5f - 12.0f, MenuButtonPos.Y + 7.0f, nullptr, 0.78f);
+	DrawText(TEXT("存档"), ButtonText, SaveButtonPos.X + W * 0.5f - 12.0f, SaveButtonPos.Y + 7.0f, nullptr, 0.78f);
 
 	AddHitBox(PauseButtonPos, PauseButtonSize, FName("PauseToggle"), true, 80);
 	AddHitBox(RestartButtonPos, RestartButtonSize, FName("RestartMatch"), true, 80);
 	AddHitBox(MenuButtonPos, MenuButtonSize, FName("ReturnMenuTop"), true, 80);
+	AddHitBox(SaveButtonPos, FVector2D(W, H), FName("SaveMatchSlot1"), true, 80);
 }
 
 void ACombatHUD::DrawPauseOverlay()
@@ -530,9 +627,46 @@ void ACombatHUD::NotifyHitBoxClick(FName BoxName)
 		return;
 	}
 
-	if (GameMode && BoxName.ToString().StartsWith(TEXT("Train")))
+	if (!GameMode)
 	{
-		const FString TierText = BoxName.ToString().RightChop(5);
-		GameMode->TryTrainPlayerInfantry(FCString::Atoi(*TierText));
+		return;
+	}
+
+	if (BoxName == FName("BuildPageUnits"))
+	{
+		BuildPage = 0;
+		return;
+	}
+	if (BoxName == FName("BuildPageBuildings"))
+	{
+		BuildPage = 1;
+		return;
+	}
+	if (BoxName == FName("BuildScrollUp"))
+	{
+		int32& Offset = BuildPage == 0 ? UnitScrollOffset : BuildingScrollOffset;
+		Offset = FMath::Max(0, Offset - 4);
+		return;
+	}
+	if (BoxName == FName("BuildScrollDown"))
+	{
+		int32& Offset = BuildPage == 0 ? UnitScrollOffset : BuildingScrollOffset;
+		Offset += 4;
+		return;
+	}
+	if (BoxName == FName("SaveMatchSlot1"))
+	{
+		GameMode->SaveMatchToSlot(0, TEXT("战场快照"), TEXT("中国"));
+		return;
+	}
+
+	const FString Name = BoxName.ToString();
+	if (Name.StartsWith(TEXT("Unit")))
+	{
+		GameMode->TryBuildPlayerAsset(Name.RightChop(4));
+	}
+	else if (Name.StartsWith(TEXT("Build")))
+	{
+		GameMode->TryBuildPlayerAsset(Name.RightChop(5));
 	}
 }

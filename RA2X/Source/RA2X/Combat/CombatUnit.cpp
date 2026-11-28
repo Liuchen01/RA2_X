@@ -1,4 +1,4 @@
-﻿#include "CombatUnit.h"
+#include "CombatUnit.h"
 
 #include "DrawDebugHelpers.h"
 #include "Engine/DamageEvents.h"
@@ -12,10 +12,10 @@
 namespace
 {
 	/** 引擎自带的基础立方体，避免依赖任何项目美术资源 */
-	const TCHAR* CubeMeshPath = TEXT("/Engine/BasicShapes/Cube.Cube");
+	const TCHAR* UnitCubeMeshPath = TEXT("/Engine/BasicShapes/Cube.Cube");
 
 	/** 基础形状材质，供动态实例染色 */
-	const TCHAR* BasicMaterialPath = TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial");
+	const TCHAR* UnitBasicMaterialPath = TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial");
 
 	/** 阵营代表色：金 / 蓝 / 红，和菜单里的阵营色一致 */
 	FLinearColor FactionColor(const FString& FactionId)
@@ -121,7 +121,7 @@ void ACombatUnit::ApplyBodyShape()
 	// 运行时才加载网格：构造函数里做静态加载在热重载时容易拿到空指针
 	if (!BodyMesh->GetStaticMesh())
 	{
-		if (UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, CubeMeshPath))
+		if (UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, UnitCubeMeshPath))
 		{
 			BodyMesh->SetStaticMesh(Cube);
 		}
@@ -146,7 +146,7 @@ void ACombatUnit::ApplyFactionColor()
 
 	if (!BodyMaterial)
 	{
-		if (UMaterialInterface* BaseMaterial = LoadObject<UMaterialInterface>(nullptr, BasicMaterialPath))
+		if (UMaterialInterface* BaseMaterial = LoadObject<UMaterialInterface>(nullptr, UnitBasicMaterialPath))
 		{
 			BodyMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
 			BodyMesh->SetMaterial(0, BodyMaterial);
@@ -188,6 +188,15 @@ float ACombatUnit::GetHealthFraction() const
 	return FMath::Clamp(static_cast<float>(CurrentHp) / static_cast<float>(Stats.MaxHp), 0.0f, 1.0f);
 }
 
+bool ACombatUnit::CanAttackTarget(const ACombatUnit* Target) const
+{
+	if (!Target || Target->IsDead() || !Stats.bCanAttack)
+	{
+		return false;
+	}
+	return Target->IsAir() ? Stats.bCanTargetAir : Stats.bCanTargetGround;
+}
+
 bool ACombatUnit::IsEnemyOf(const ACombatUnit* Other) const
 {
 	if (!Other || Other == this)
@@ -218,7 +227,7 @@ void ACombatUnit::SetAttackTarget(ACombatUnit* Target)
 	}
 
 	// 不能攻击的单位（工程师 / 建筑）不接受攻击指令
-	if (!CanAttack())
+	if (!CanAttackTarget(Target))
 	{
 		return;
 	}
@@ -358,13 +367,7 @@ void ACombatUnit::Tick(float DeltaSeconds)
 	// ---- 目标有效性检查 ----
 	ACombatUnit* Target = AttackTarget.Get();
 
-	if (!Target || Target->IsDead())
-	{
-		ClearAttackTarget();
-		return;
-	}
-
-	if (!CanAttack())
+	if (!Target || Target->IsDead() || !CanAttackTarget(Target))
 	{
 		ClearAttackTarget();
 		return;
@@ -423,7 +426,7 @@ ACombatUnit* ACombatUnit::FindNearestEnemy(float MaxRange) const
 	for (TActorIterator<ACombatUnit> It(World); It; ++It)
 	{
 		ACombatUnit* Other = *It;
-		if (!IsValid(Other) || Other->IsDead() || !IsEnemyOf(Other))
+		if (!IsValid(Other) || Other->IsDead() || !IsEnemyOf(Other) || !CanAttackTarget(Other))
 		{
 			continue;
 		}
@@ -435,6 +438,15 @@ ACombatUnit* ACombatUnit::FindNearestEnemy(float MaxRange) const
 		}
 	}
 	return Best;
+}
+
+void ACombatUnit::SetCurrentHp(int32 InHp)
+{
+	CurrentHp = FMath::Clamp(InHp, 0, Stats.MaxHp);
+	if (CurrentHp <= 0 && !bDead)
+	{
+		Die();
+	}
 }
 
 int32 ACombatUnit::Repair(int32 Amount)

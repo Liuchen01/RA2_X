@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "CoreMinimal.h"
 #include "StrategyUnit.h"
@@ -64,6 +64,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Combat")
 	float GetCombatRange() const { return Stats.AttackRange; }
 
+	/** 是否可攻击指定目标（空中 / 地面过滤） */
+	UFUNCTION(BlueprintPure, Category = "Combat")
+	bool CanAttackTarget(const ACombatUnit* Target) const;
+
 	/** 设置攻击目标，会顺手停下当前移动 */
 	UFUNCTION(BlueprintCallable, Category = "Combat")
 	void SetAttackTarget(ACombatUnit* Target);
@@ -86,6 +90,7 @@ public:
 	bool IsAir() const { return Stats.bIsAir; }
 	bool IsBuilding() const { return Stats.bIsBuilding; }
 	bool IsDefense() const { return Stats.bIsDefense; }
+	bool IsWall() const { return Stats.bIsDefense && !Stats.bCanAttack && Stats.Damage <= 0; }
 	bool IsHarvester() const { return Stats.bIsHarvester; }
 	bool IsEngineer() const { return Stats.bIsEngineer; }
 	bool CanMove() const { return Stats.MoveSpeed > 0.0f; }
@@ -95,6 +100,9 @@ public:
 
 	/** 维修建筑：恢复 HP，返回实际恢复量 */
 	int32 Repair(int32 Amount);
+
+	/** 存档恢复：直接设置当前 HP */
+	void SetCurrentHp(int32 InHp);
 
 	/** 直接设置归属阵营（存档恢复 / 中立设施接管用） */
 	void SetFactionId(const FString& InFactionId);

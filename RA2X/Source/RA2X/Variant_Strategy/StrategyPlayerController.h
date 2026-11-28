@@ -153,6 +153,10 @@ protected:
 	/** Saves the current location of a two-finger touch interaction (pinch) */
 	FVector2D CurrentSecondFingerPosition;
 
+	/** 设置里读取的镜头倍率 */
+	float CameraMoveSpeedMultiplier = 1.0f;
+	float CameraZoomSpeedMultiplier = 1.0f;
+
 	/** Current camera zoom level */
 	float CameraZoom;
 

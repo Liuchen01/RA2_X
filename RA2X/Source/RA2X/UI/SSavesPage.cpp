@@ -1,8 +1,12 @@
-﻿#include "SSavesPage.h"
+#include "SSavesPage.h"
 
 #include "MainMenuPlayerController.h"
 #include "MenuStyle.h"
 #include "SMenuWidgets.h"
+#include "Combat/PrototypeGameMode.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Kismet/GameplayStatics.h"
 
 #include "Widgets/Layout/SBox.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -409,8 +413,20 @@ void SSavesPage::ExecuteLoad()
 		return;
 	}
 
-	// 存档读取本身还没接进玩法，这里给出明确反馈而不是假装进去
-	ShowToast(FString::Printf(TEXT("读取「%s」· 战役关卡尚未接入读档"), *Slot->CampaignName));
+	const FString StatePath = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Saves"),
+		FString::Printf(TEXT("match_%02d.json"), SelectedSlot + 1));
+	// 只校验快照存在；JSON 本身由战斗关卡读取并解析，避免 URL 传大段文本。
+	if (!FPaths::FileExists(StatePath))
+	{
+		ShowToast(FString::Printf(TEXT("读取「%s」· 该槽位没有战场快照"), *Slot->CampaignName));
+		return;
+	}
+
+	const FString Options = FString::Printf(TEXT("?game=PrototypeCombat?LoadSlot=%d"), SelectedSlot);
+	if (const AMainMenuPlayerController* PC = GetOwner())
+	{
+		UGameplayStatics::OpenLevel(PC, FName(TEXT("/Game/Maps/LVL_CombatPrototype")), true, Options);
+	}
 }
 
 void SSavesPage::ExecuteSave()
@@ -431,7 +447,7 @@ void SSavesPage::ExecuteSave()
 		CampaignName = FString::Printf(TEXT("%s 战役"), *FactionLabel);
 	}
 
-	// 时长是演示数据，真实时长要等关卡上报
+	// 菜单内保存元数据；战斗内保存由 HUD 的“存档”按钮写入完整局面。
 	if (MenuStore::WriteSaveSlot(SelectedSlot, CampaignName, FactionLabel, TEXT("00:00:00")))
 	{
 		ShowToast(FString::Printf(TEXT("已写入槽位 %02d"), SelectedSlot + 1));

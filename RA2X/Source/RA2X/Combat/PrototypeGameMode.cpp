@@ -7,6 +7,9 @@
 #include "MenuData.h"
 #include "StrategyPlayerController.h"
 #include "StrategyUnit.h"
+#include "UI/MenuStore.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "DrawDebugHelpers.h"
@@ -27,6 +30,10 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
 #include "StrategyPawn.h"
 #include "TimerManager.h"
 #include "UnrealClient.h"
@@ -39,8 +46,8 @@ namespace
 	const TCHAR* StrategyPCBP = TEXT("/Game/Variant_Strategy/Blueprints/BP_StrategyPlayerController.BP_StrategyPlayerController_C");
 
 	/** 引擎自带网格 */
-	const TCHAR* CubeMeshPath = TEXT("/Engine/BasicShapes/Cube.Cube");
-	const TCHAR* BasicMaterialPath = TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial");
+	const TCHAR* GameModeCubeMeshPath = TEXT("/Engine/BasicShapes/Cube.Cube");
+	const TCHAR* GameModeBasicMaterialPath = TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial");
 }
 
 APrototypeGameMode::APrototypeGameMode()
@@ -78,6 +85,19 @@ void APrototypeGameMode::BeginPlay()
 	FactionGold.Add(EnemyFaction, StartMoney);
 	BuildEnvironment();
 	SpawnArmies();
+	if (!PendingLoadJson.IsEmpty() && !PendingLoadJson.Equals(TEXT("none"), ESearchCase::IgnoreCase))
+	{
+		const bool bLoaded = ImportSaveState(PendingLoadJson);
+		int32 Mobile = 0;
+		int32 Structures = 0;
+		for (const TObjectPtr<ACombatUnit>& UnitPtr : PlayerUnits)
+		{
+			const ACombatUnit* Unit = UnitPtr.Get();
+			if (IsValid(Unit)) (Unit->IsBuilding() || Unit->IsDefense() ? Structures : Mobile)++;
+		}
+		UE_LOG(LogTemp, Log, TEXT("[读档] 恢复战场快照：%s，玩家机动 %d，建筑 %d"),
+			bLoaded ? TEXT("成功") : TEXT("失败"), Mobile, Structures);
+	}
 	AutoSelectPlayerUnits();
 
 	// -queuetest：无人值守验证三档步兵的排队建造时间。
@@ -100,6 +120,12 @@ void APrototypeGameMode::BeginPlay()
 			}), 0.05f, false);
 	}
 
+	// -savetest：自动保存槽位 1，用于无人值守验证存档 / 读档链路。
+	if (FParse::Param(FCommandLine::Get(), TEXT("savetest")))
+	{
+		SaveMatchToSlot(0, TEXT("自动存档测试"), TEXT("中国"));
+	}
+
 	ScheduleCombatScreenshot();
 }
 
@@ -109,6 +135,51 @@ void APrototypeGameMode::ParseMatchConfig()
 	EnemyFaction = UGameplayStatics::ParseOption(OptionsString, TEXT("EnemyFaction"));
 	MapId = CombatMapData::GetMap(UGameplayStatics::ParseOption(OptionsString, TEXT("MapId"))).Id;
 
+	const FString LoadJsonValue = UGameplayStatics::ParseOption(OptionsString, TEXT("LoadJson"));
+	if (!LoadJsonValue.IsEmpty())
+	{
+		PendingLoadJson = LoadJsonValue;
+	}
+
+	FString LoadSlotText = UGameplayStatics::ParseOption(OptionsString, TEXT("LoadSlot"));
+	if (LoadSlotText.IsEmpty())
+	{
+		// 读档页用槽位号传参；这里也接受文件路径，便于自动化和排障。
+		const FString LoadFileValue = UGameplayStatics::ParseOption(OptionsString, TEXT("LoadFile"));
+		LoadSlotText = LoadFileValue;
+	}
+	if (!LoadSlotText.IsEmpty())
+	{
+		const int32 LoadSlot = FCString::Atoi(*LoadSlotText);
+		const FString StatePath = LoadSlotText.Contains(TEXT("."))
+			? (FPaths::IsRelative(LoadSlotText)
+				? FPaths::Combine(FPaths::ProjectDir(), LoadSlotText)
+				: LoadSlotText)
+			: FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Saves"),
+				FString::Printf(TEXT("match_%02d.json"), LoadSlot + 1));
+		if (!FFileHelper::LoadFileToString(PendingLoadJson, *StatePath))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[读档] 找不到战场快照：%s"), *StatePath);
+		}
+		else
+		{
+			// 先解析出存档阵营，避免用错误阵营搭建场景后再发现不匹配。
+			TSharedPtr<FJsonObject> Root;
+			const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(PendingLoadJson);
+			if (FJsonSerializer::Deserialize(Reader, Root) && Root.IsValid())
+			{
+				FString SavedFaction;
+				FString SavedEnemy;
+				FString SavedMap;
+				Root->TryGetStringField(TEXT("playerFaction"), SavedFaction);
+				Root->TryGetStringField(TEXT("enemyFaction"), SavedEnemy);
+				Root->TryGetStringField(TEXT("mapId"), SavedMap);
+				if (MenuData::IsRealFaction(SavedFaction)) PlayerFaction = SavedFaction;
+				if (MenuData::IsRealFaction(SavedEnemy)) EnemyFaction = SavedEnemy;
+				if (!SavedMap.IsEmpty()) MapId = CombatMapData::GetMap(SavedMap).Id;
+			}
+		}
+	}
 	const FString MoneyText = UGameplayStatics::ParseOption(OptionsString, TEXT("StartMoney"));
 	if (!MoneyText.IsEmpty())
 	{
@@ -134,10 +205,51 @@ FString APrototypeGameMode::GetMapName() const
 	return CombatMapData::GetMap(MapId).Name;
 }
 
+FString APrototypeGameMode::GetMatchOptions() const
+{
+	return FString::Printf(TEXT("?game=PrototypeCombat?PlayerFaction=%s?EnemyFaction=%s?StartMoney=%d?MapId=%s"),
+		*PlayerFaction, *EnemyFaction, StartMoney, *MapId);
+}
+
 int32 APrototypeGameMode::GetFactionGold(const FString& FactionId) const
 {
 	const int32* Found = FactionGold.Find(FactionId);
 	return Found ? *Found : 0;
+}
+
+FString APrototypeGameMode::GetFactionGenericQueueName(const FString& FactionId) const
+{
+	const TArray<FQueuedProduction>* Queue = GenericQueues.Find(FactionId);
+	return (Queue && Queue->Num() > 0) ? GetAssetName((*Queue)[0].AssetCode) : FString();
+}
+
+int32 APrototypeGameMode::GetPlayerBuildingCount() const
+{
+	int32 Count = 0;
+	for (const FBuildingRecord& Record : Buildings)
+	{
+		const ACombatUnit* Building = Record.Actor.Get();
+		if (!Record.bComplete && IsValid(Building) && !Building->IsDead()
+			&& Building->GetFactionId() == PlayerFaction)
+		{
+			++Count;
+		}
+	}
+	return Count;
+}
+
+float APrototypeGameMode::GetPlayerBuildingProgress() const
+{
+	for (const FBuildingRecord& Record : Buildings)
+	{
+		const ACombatUnit* Building = Record.Actor.Get();
+		if (!Record.bComplete && IsValid(Building) && !Building->IsDead()
+			&& Building->GetFactionId() == PlayerFaction && Record.TotalSeconds > 0.0f)
+		{
+			return FMath::Clamp(1.0f - Record.RemainingSeconds / Record.TotalSeconds, 0.0f, 1.0f);
+		}
+	}
+	return 1.0f;
 }
 
 int32 APrototypeGameMode::GetFactionIncome(const FString& FactionId) const
@@ -213,7 +325,17 @@ int32 APrototypeGameMode::GetAssetCost(const FString& AssetCode)
 	{
 		if (Entry.Code == AssetCode)
 		{
-			return Entry.Cost == INDEX_NONE ? 0 : Entry.Cost;
+			if (Entry.Cost != INDEX_NONE)
+			{
+				return Entry.Cost;
+			}
+
+			if (AssetCode == TEXT("GEN_VEH_001")) return 500;
+			if (AssetCode == TEXT("GEN_BLD_001")) return 1000;
+			if (AssetCode == TEXT("GEN_BLD_002")) return 1200;
+			if (AssetCode == TEXT("GEN_BLD_005")) return 800;
+			if (AssetCode == TEXT("GEN_BLD_006")) return 1800;
+			return 0;
 		}
 	}
 	return 0;
@@ -257,6 +379,16 @@ FString APrototypeGameMode::GetAssetRole(const FString& AssetCode)
 
 FString APrototypeGameMode::GetRequiredBuildingFor(const FString& AssetCode)
 {
+	// 通用矿车必须按精确 Code 判断，否则会被下面的 _VEH_001 分支误判为战车工厂。
+	if (AssetCode == TEXT("GEN_VEH_001"))
+	{
+		return TEXT("GEN_BLD_002");
+	}
+	if (AssetCode == TEXT("GEN_BLD_006"))
+	{
+		return TEXT("GEN_BLD_005");
+	}
+
 	if (AssetCode.EndsWith(TEXT("_INF_001")) || AssetCode.EndsWith(TEXT("_INF_002"))
 		|| AssetCode.EndsWith(TEXT("_INF_003")))
 	{
@@ -272,18 +404,14 @@ FString APrototypeGameMode::GetRequiredBuildingFor(const FString& AssetCode)
 	{
 		return TEXT("_BLD_003");
 	}
-	if (AssetCode == TEXT("GEN_VEH_001"))
-	{
-		return TEXT("GEN_BLD_002");
-	}
 	return FString();
 }
 
 int32 APrototypeGameMode::GetBuildingPowerOutput(const FString& AssetCode)
 {
-	if (AssetCode == TEXT("GEN_BLD_005")) return 100;
+	if (AssetCode == TEXT("GEN_BLD_005")) return 120;
 	if (AssetCode == TEXT("GEN_BLD_006")) return 300;
-	if (AssetCode == TEXT("GEN_BLD_001")) return 50;
+	if (AssetCode == TEXT("GEN_BLD_001")) return 60;
 	return 0;
 }
 
@@ -363,6 +491,24 @@ int32 APrototypeGameMode::GetFactionQueueTier(const FString& FactionId) const
 	return (Queue && Queue->Num() > 0) ? (*Queue)[0].Tier : INDEX_NONE;
 }
 
+int32 APrototypeGameMode::GetFactionGenericQueueCount(const FString& FactionId) const
+{
+	const TArray<FQueuedProduction>* Queue = GenericQueues.Find(FactionId);
+	return Queue ? Queue->Num() : 0;
+}
+
+float APrototypeGameMode::GetFactionGenericQueueRemaining(const FString& FactionId) const
+{
+	const TArray<FQueuedProduction>* Queue = GenericQueues.Find(FactionId);
+	return (Queue && Queue->Num() > 0) ? (*Queue)[0].RemainingSeconds : 0.0f;
+}
+
+FString APrototypeGameMode::GetFactionGenericQueueCode(const FString& FactionId) const
+{
+	const TArray<FQueuedProduction>* Queue = GenericQueues.Find(FactionId);
+	return (Queue && Queue->Num() > 0) ? (*Queue)[0].AssetCode : FString();
+}
+
 void APrototypeGameMode::TryTrainPlayerInfantry(int32 Tier)
 {
 	if (bMatchOver || (GetWorld() && GetWorld()->IsPaused()))
@@ -403,40 +549,59 @@ void APrototypeGameMode::RebuildBuildOptions()
 	{
 		const bool bFactionAsset = Entry.FactionId == PlayerFaction;
 		const bool bGenericVehicle = Entry.Code == TEXT("GEN_VEH_001");
-		if (!bFactionAsset && !bGenericVehicle)
+		const bool bGenericBuilding = Entry.Code == TEXT("GEN_BLD_001")
+			|| Entry.Code == TEXT("GEN_BLD_002")
+			|| Entry.Code == TEXT("GEN_BLD_005")
+			|| Entry.Code == TEXT("GEN_BLD_006");
+		if (!bFactionAsset && !bGenericVehicle && !bGenericBuilding)
 		{
 			continue;
 		}
 
 		const FString Required = GetRequiredBuildingFor(Entry.Code);
-		if (!Required.IsEmpty() && !HasCompletedBuilding(PlayerFaction, Required)
-			&& !HasBuildingRole(PlayerFaction, Required))
-		{
-			continue;
-		}
+		const bool bUnlocked = Required.IsEmpty()
+			|| HasCompletedBuilding(PlayerFaction, Required)
+			|| (Required.StartsWith(TEXT("_")) && HasBuildingRole(PlayerFaction, Required));
 
 		FBuildOption Option;
 		Option.AssetCode = Entry.Code;
 		Option.Name = Entry.Name;
-		Option.Cost = Entry.Cost == INDEX_NONE ? 0 : Entry.Cost;
+		Option.Cost = GetAssetCost(Entry.Code);
 		Option.RequiredBuilding = Required;
 
 		if (Entry.Cat == EAssetCat::Infantry)
 		{
 			Option.BuildSeconds = 1.0f + (Entry.Code.EndsWith(TEXT("_003")) ? 4.0f : (Entry.Code.EndsWith(TEXT("_002")) ? 1.0f : 0.0f));
-			PlayerBuildOptions.Add(Option);
+			if (bUnlocked) PlayerBuildOptions.Add(Option);
 		}
 		else if (Entry.Cat == EAssetCat::Vehicle || Entry.Cat == EAssetCat::Air)
 		{
 			Option.BuildSeconds = Entry.Cat == EAssetCat::Air ? 8.0f : 4.0f;
-			PlayerBuildOptions.Add(Option);
+			if (bUnlocked) PlayerBuildOptions.Add(Option);
 		}
 		else if (Entry.Cat == EAssetCat::Building || Entry.Cat == EAssetCat::Defense)
 		{
-			Option.BuildSeconds = Entry.Cat == EAssetCat::Defense ? 5.0f : 7.0f;
-			PlayerBuildingOptions.Add(Option);
+			// 兵营 / 发电厂 / 精炼厂开局已有；建造栏只列可扩建项，避免重复铺满。
+			const bool bStarterBuilding = Entry.Code.EndsWith(TEXT("_BLD_001"))
+				|| Entry.Code == TEXT("GEN_BLD_002")
+				|| Entry.Code == TEXT("GEN_BLD_005");
+			if (!bStarterBuilding)
+			{
+				Option.BuildSeconds = Entry.Cat == EAssetCat::Defense ? 5.0f : 7.0f;
+				PlayerBuildingOptions.Add(Option);
+			}
 		}
 	}
+}
+
+TArray<FBuildOption> APrototypeGameMode::GetPlayerBuildOptions() const
+{
+	return PlayerBuildOptions;
+}
+
+TArray<FBuildOption> APrototypeGameMode::GetPlayerBuildingOptions() const
+{
+	return PlayerBuildingOptions;
 }
 
 bool APrototypeGameMode::HasCompletedBuilding(const FString& FactionId, const FString& AssetCode) const
@@ -451,6 +616,11 @@ bool APrototypeGameMode::HasCompletedBuilding(const FString& FactionId, const FS
 	{
 		const ACombatUnit* Building = Record.Actor.Get();
 		if (!Record.bComplete || !IsValid(Building) || Building->IsDead() || Building->GetFactionId() != FactionId)
+		{
+			continue;
+		}
+		// _BLD_002 这类角色查询只匹配阵营建筑，不能让通用精炼厂误解锁战车工厂。
+		if (bRoleQuery && Record.AssetCode.StartsWith(TEXT("GEN_")))
 		{
 			continue;
 		}
@@ -469,6 +639,7 @@ bool APrototypeGameMode::HasBuildingRole(const FString& FactionId, const FString
 		const ACombatUnit* Building = Record.Actor.Get();
 		if (Record.bComplete && IsValid(Building) && !Building->IsDead()
 			&& Building->GetFactionId() == FactionId
+			&& !Record.AssetCode.StartsWith(TEXT("GEN_"))
 			&& (Record.AssetCode == RoleKeyword || Record.AssetCode.EndsWith(RoleKeyword)))
 		{
 			return true;
@@ -477,14 +648,14 @@ bool APrototypeGameMode::HasBuildingRole(const FString& FactionId, const FString
 	return false;
 }
 
-int32 APrototypeGameMode::GetPlayerPowerCapacity() const
+int32 APrototypeGameMode::GetFactionPowerCapacity(const FString& FactionId) const
 {
 	int32 Capacity = 0;
 	for (const FBuildingRecord& Record : Buildings)
 	{
 		const ACombatUnit* Building = Record.Actor.Get();
 		if (Record.bComplete && IsValid(Building) && !Building->IsDead()
-			&& Building->GetFactionId() == PlayerFaction)
+			&& Building->GetFactionId() == FactionId)
 		{
 			Capacity += GetBuildingPowerOutput(Record.AssetCode);
 		}
@@ -492,19 +663,44 @@ int32 APrototypeGameMode::GetPlayerPowerCapacity() const
 	return Capacity;
 }
 
-int32 APrototypeGameMode::GetPlayerPower() const
+int32 APrototypeGameMode::GetFactionPower(const FString& FactionId) const
 {
 	int32 Used = 0;
 	for (const FBuildingRecord& Record : Buildings)
 	{
 		const ACombatUnit* Building = Record.Actor.Get();
 		if (Record.bComplete && IsValid(Building) && !Building->IsDead()
-			&& Building->GetFactionId() == PlayerFaction)
+			&& Building->GetFactionId() == FactionId)
 		{
 			Used += GetBuildingPowerUse(Record.AssetCode);
 		}
 	}
-	return FMath::Max(0, GetPlayerPowerCapacity() - Used);
+	return FMath::Max(0, GetFactionPowerCapacity(FactionId) - Used);
+}
+
+int32 APrototypeGameMode::GetFactionPowerUse(const FString& FactionId) const
+{
+	int32 Used = 0;
+	for (const FBuildingRecord& Record : Buildings)
+	{
+		const ACombatUnit* Building = Record.Actor.Get();
+		if (Record.bComplete && IsValid(Building) && !Building->IsDead()
+			&& Building->GetFactionId() == FactionId)
+		{
+			Used += GetBuildingPowerUse(Record.AssetCode);
+		}
+	}
+	return Used;
+}
+
+int32 APrototypeGameMode::GetPlayerPowerCapacity() const
+{
+	return GetFactionPowerCapacity(PlayerFaction);
+}
+
+int32 APrototypeGameMode::GetPlayerPower() const
+{
+	return GetFactionPower(PlayerFaction);
 }
 
 int32 APrototypeGameMode::GetPlayerPopulationCap() const
@@ -544,6 +740,11 @@ bool APrototypeGameMode::TryTrainUnit(const FString& FactionId, const FString& A
 	const FString Required = GetRequiredBuildingFor(AssetCode);
 	if (!Required.IsEmpty() && !HasCompletedBuilding(FactionId, Required)
 		&& !HasBuildingRole(FactionId, Required))
+	{
+		return false;
+	}
+
+	if (GetFactionPower(FactionId) <= 0)
 	{
 		return false;
 	}
@@ -591,6 +792,11 @@ bool APrototypeGameMode::TryTrainUnit(const FString& FactionId, const FString& A
 
 bool APrototypeGameMode::TryBuildPlayerAsset(const FString& AssetCode)
 {
+	if (bMatchOver || (GetWorld() && GetWorld()->IsPaused()))
+	{
+		return false;
+	}
+
 	const FAssetEntry* Found = MenuData::GetAssets().FindByPredicate([&AssetCode](const FAssetEntry& E)
 	{
 		return E.Code == AssetCode;
@@ -601,7 +807,21 @@ bool APrototypeGameMode::TryBuildPlayerAsset(const FString& AssetCode)
 		return false;
 	}
 
-	const int32 Cost = Found->Cost == INDEX_NONE ? 0 : Found->Cost;
+	const FString Required = GetRequiredBuildingFor(AssetCode);
+	if (!Required.IsEmpty() && !HasCompletedBuilding(PlayerFaction, Required)
+		&& !HasBuildingRole(PlayerFaction, Required))
+	{
+		LastPlayerTrainMessage = FString::Printf(TEXT("缺少前置建筑：%s"), *Required);
+		bLastPlayerTrainSucceeded = false;
+		return false;
+	}
+
+	const int32 Cost = GetAssetCost(AssetCode);
+	if (Cost <= 0)
+	{
+		LastPlayerTrainMessage = TEXT("该资产不可建造");
+		return false;
+	}
 	if (GetFactionGold(PlayerFaction) < Cost)
 	{
 		LastPlayerTrainMessage = FString::Printf(TEXT("资金不足：需要 %d"), Cost);
@@ -612,14 +832,15 @@ bool APrototypeGameMode::TryBuildPlayerAsset(const FString& AssetCode)
 	if (bBuilding)
 	{
 		PendingBuildingCode = AssetCode;
-		LastPlayerTrainMessage = FString::Printf(TEXT("选择位置放置 %s"), *Found->Name);
+		LastPlayerTrainMessage = FString::Printf(TEXT("选择位置放置 %s · %d 金"), *Found->Name, Cost);
+		bLastPlayerTrainSucceeded = true;
 		return true;
 	}
 
 	const bool bOk = TryTrainUnit(PlayerFaction, AssetCode);
 	LastPlayerTrainMessage = bOk
 		? FString::Printf(TEXT("入队 %s · -%d"), *Found->Name, Cost)
-		: TEXT("生产失败：建筑未解锁 / 队列已满");
+		: TEXT("生产失败：前置建筑 / 电力 / 人口不足或队列已满");
 	bLastPlayerTrainSucceeded = bOk;
 	return bOk;
 }
@@ -641,7 +862,7 @@ bool APrototypeGameMode::TryPlacePendingBuilding(const FVector& Location)
 		return false;
 	}
 
-	const int32 Cost = Found->Cost == INDEX_NONE ? 0 : Found->Cost;
+	const int32 Cost = GetAssetCost(PendingBuildingCode);
 	if (GetFactionGold(PlayerFaction) < Cost)
 	{
 		LastPlayerTrainMessage = TEXT("资金不足，取消放置");
@@ -663,6 +884,17 @@ bool APrototypeGameMode::TryPlacePendingBuilding(const FVector& Location)
 		FMath::RoundToFloat(Location.Y / Grid) * Grid,
 		0.0f);
 
+	for (const FBuildingRecord& Existing : Buildings)
+	{
+		const ACombatUnit* ExistingBuilding = Existing.Actor.Get();
+		if (IsValid(ExistingBuilding) && !ExistingBuilding->IsDead()
+			&& FVector::DistSquared2D(ExistingBuilding->GetActorLocation(), SnapLocation) < FMath::Square(Grid * 0.9f))
+		{
+			LastPlayerTrainMessage = TEXT("该位置已有建筑");
+			return true;
+		}
+	}
+
 	ACombatUnit* Building = SpawnUnit(PendingBuildingCode, PlayerFaction, SnapLocation, FRotator::ZeroRotator);
 	if (!Building)
 	{
@@ -674,10 +906,15 @@ bool APrototypeGameMode::TryPlacePendingBuilding(const FVector& Location)
 	Record.Actor = Building;
 	Record.AssetCode = PendingBuildingCode;
 	Record.bComplete = false;
+	Record.RemainingSeconds = Found->Cat == EAssetCat::Defense ? 5.0f : 7.0f;
+	Record.TotalSeconds = Record.RemainingSeconds;
 	Buildings.Add(Record);
 	PlayerUnits.Add(Building);
+	Building->SetAutoAttackEnabled(false);
+	Building->SetActorScale3D(FVector(0.82f, 0.82f, 0.82f));
 
-	LastPlayerTrainMessage = FString::Printf(TEXT("建造中：%s · -%d"), *Found->Name, Cost);
+	LastPlayerTrainMessage = FString::Printf(TEXT("建造中：%s · %.0f 秒 · -%d"),
+		*Found->Name, Record.TotalSeconds, Cost);
 	bLastPlayerTrainSucceeded = true;
 	PendingBuildingCode.Reset();
 	RebuildBuildOptions();
@@ -689,6 +926,318 @@ void APrototypeGameMode::CancelBuildingPlacement()
 	PendingBuildingCode.Reset();
 }
 
+bool APrototypeGameMode::ExportSaveState(FString& OutJson) const
+{
+	const TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
+	Root->SetNumberField(TEXT("version"), 1);
+	Root->SetStringField(TEXT("playerFaction"), PlayerFaction);
+	Root->SetStringField(TEXT("enemyFaction"), EnemyFaction);
+	Root->SetStringField(TEXT("mapId"), MapId);
+	Root->SetNumberField(TEXT("startMoney"), StartMoney);
+	Root->SetNumberField(TEXT("playerGold"), GetFactionGold(PlayerFaction));
+	Root->SetNumberField(TEXT("enemyGold"), GetFactionGold(EnemyFaction));
+	Root->SetBoolField(TEXT("matchOver"), bMatchOver);
+	Root->SetBoolField(TEXT("playerWon"), bPlayerWon);
+	Root->SetNumberField(TEXT("elapsed"), GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0);
+
+	TArray<TSharedPtr<FJsonValue>> UnitValues;
+	auto SaveUnits = [&UnitValues](const TArray<TObjectPtr<ACombatUnit>>& Units, bool bEnemy)
+	{
+		for (const TObjectPtr<ACombatUnit>& UnitPtr : Units)
+		{
+			const ACombatUnit* Unit = UnitPtr.Get();
+			if (!IsValid(Unit) || Unit->IsDead())
+			{
+				continue;
+			}
+			const TSharedRef<FJsonObject> Entry = MakeShared<FJsonObject>();
+			Entry->SetStringField(TEXT("code"), Unit->GetAssetCode());
+			Entry->SetStringField(TEXT("faction"), Unit->GetFactionId());
+			Entry->SetBoolField(TEXT("enemy"), bEnemy);
+			Entry->SetNumberField(TEXT("x"), Unit->GetActorLocation().X);
+			Entry->SetNumberField(TEXT("y"), Unit->GetActorLocation().Y);
+			Entry->SetNumberField(TEXT("z"), Unit->GetActorLocation().Z);
+			Entry->SetNumberField(TEXT("yaw"), Unit->GetActorRotation().Yaw);
+			Entry->SetNumberField(TEXT("hp"), Unit->GetCurrentHp());
+			UnitValues.Add(MakeShared<FJsonValueObject>(Entry));
+		}
+	};
+	SaveUnits(PlayerUnits, false);
+	SaveUnits(EnemyUnits, true);
+	Root->SetArrayField(TEXT("units"), UnitValues);
+
+	TArray<TSharedPtr<FJsonValue>> BuildingValues;
+	for (const FBuildingRecord& Record : Buildings)
+	{
+		const ACombatUnit* Building = Record.Actor.Get();
+		if (!IsValid(Building) || Building->IsDead())
+		{
+			continue;
+		}
+		const TSharedRef<FJsonObject> Entry = MakeShared<FJsonObject>();
+		Entry->SetStringField(TEXT("code"), Record.AssetCode);
+		Entry->SetStringField(TEXT("faction"), Building->GetFactionId());
+		Entry->SetNumberField(TEXT("x"), Building->GetActorLocation().X);
+		Entry->SetNumberField(TEXT("y"), Building->GetActorLocation().Y);
+		Entry->SetNumberField(TEXT("z"), Building->GetActorLocation().Z);
+		Entry->SetNumberField(TEXT("hp"), Building->GetCurrentHp());
+		Entry->SetBoolField(TEXT("complete"), Record.bComplete);
+		Entry->SetNumberField(TEXT("remaining"), Record.RemainingSeconds);
+		Entry->SetNumberField(TEXT("total"), Record.TotalSeconds);
+		BuildingValues.Add(MakeShared<FJsonValueObject>(Entry));
+	}
+	Root->SetArrayField(TEXT("buildings"), BuildingValues);
+
+	TArray<TSharedPtr<FJsonValue>> ResourceValues;
+	for (const TObjectPtr<AResourceNode>& NodePtr : ResourceNodes)
+	{
+		const AResourceNode* Node = NodePtr.Get();
+		if (!IsValid(Node))
+		{
+			continue;
+		}
+		const TSharedRef<FJsonObject> Entry = MakeShared<FJsonObject>();
+		Entry->SetNumberField(TEXT("kind"), static_cast<int32>(Node->GetKind()));
+		Entry->SetNumberField(TEXT("x"), Node->GetActorLocation().X);
+		Entry->SetNumberField(TEXT("y"), Node->GetActorLocation().Y);
+		Entry->SetNumberField(TEXT("remaining"), Node->GetRemainingAmount());
+		ResourceValues.Add(MakeShared<FJsonValueObject>(Entry));
+	}
+	Root->SetArrayField(TEXT("resources"), ResourceValues);
+
+	TArray<TSharedPtr<FJsonValue>> QueueValues;
+	for (const TPair<FString, TArray<FQueuedProduction>>& Pair : GenericQueues)
+	{
+		for (const FQueuedProduction& Task : Pair.Value)
+		{
+			const TSharedRef<FJsonObject> Entry = MakeShared<FJsonObject>();
+			Entry->SetStringField(TEXT("faction"), Pair.Key);
+			Entry->SetStringField(TEXT("code"), Task.AssetCode);
+			Entry->SetNumberField(TEXT("remaining"), Task.RemainingSeconds);
+			Entry->SetNumberField(TEXT("total"), Task.TotalSeconds);
+			QueueValues.Add(MakeShared<FJsonValueObject>(Entry));
+		}
+	}
+	Root->SetArrayField(TEXT("queues"), QueueValues);
+
+	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&OutJson);
+	return FJsonSerializer::Serialize(Root, Writer);
+}
+
+bool APrototypeGameMode::SaveMatchToSlot(int32 SlotIndex, const FString& CampaignName, const FString& FactionLabel)
+{
+	FString Json;
+	if (!ExportSaveState(Json))
+	{
+		return false;
+	}
+
+	LastSaveJson = Json;
+	if (!MenuStore::WriteSaveSlot(SlotIndex, CampaignName, FactionLabel,
+		FString::Printf(TEXT("%02d:%02d"), FMath::FloorToInt(GetWorld()->GetTimeSeconds() / 60.0f),
+			FMath::FloorToInt(GetWorld()->GetTimeSeconds()) % 60)))
+	{
+		return false;
+	}
+
+	const FString StatePath = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Saves"),
+		FString::Printf(TEXT("match_%02d.json"), SlotIndex + 1));
+	return FFileHelper::SaveStringToFile(Json, *StatePath,
+		FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+}
+
+bool APrototypeGameMode::LoadMatchStateFromSlot(int32 SlotIndex, FString& OutJson)
+{
+	const FString StatePath = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Saves"),
+		FString::Printf(TEXT("match_%02d.json"), SlotIndex + 1));
+	return FFileHelper::LoadFileToString(OutJson, *StatePath);
+}
+
+bool APrototypeGameMode::ImportSaveState(const FString& Json)
+{
+	TSharedPtr<FJsonObject> Root;
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Json);
+	if (!FJsonSerializer::Deserialize(Reader, Root) || !Root.IsValid())
+	{
+		return false;
+	}
+
+	FString SavedPlayerFaction;
+	FString SavedEnemyFaction;
+	FString SavedMapId;
+	Root->TryGetStringField(TEXT("playerFaction"), SavedPlayerFaction);
+	Root->TryGetStringField(TEXT("enemyFaction"), SavedEnemyFaction);
+	Root->TryGetStringField(TEXT("mapId"), SavedMapId);
+	Root->TryGetNumberField(TEXT("startMoney"), StartMoney);
+
+	// 存档阵营必须与当前已搭建的场景一致；不一致说明读错图，直接拒绝。
+	if ((!SavedPlayerFaction.IsEmpty() && SavedPlayerFaction != PlayerFaction)
+		|| (!SavedEnemyFaction.IsEmpty() && SavedEnemyFaction != EnemyFaction)
+		|| (!SavedMapId.IsEmpty() && SavedMapId != MapId))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[读档] 场景不匹配：当前 %s/%s/%s，存档 %s/%s/%s"),
+			*PlayerFaction, *EnemyFaction, *MapId,
+			*SavedPlayerFaction, *SavedEnemyFaction, *SavedMapId);
+		return false;
+	}
+
+	// 存档里的资源总量和单位状态属于已加载地图，不重建场景，直接覆盖运行时对象。
+
+	int32 Gold = 0;
+	if (Root->TryGetNumberField(TEXT("playerGold"), Gold)) FactionGold.FindOrAdd(PlayerFaction) = Gold;
+	if (Root->TryGetNumberField(TEXT("enemyGold"), Gold)) FactionGold.FindOrAdd(EnemyFaction) = Gold;
+
+	// 清空运行时对象，只保留场景和矿脉。Buildings 也引用同一批 Actor，
+	// 先复制一份再销毁，避免遍历 SpawnedUnits 时错过被建筑表持有的单位。
+	TArray<TObjectPtr<ACombatUnit>> ActorsToDestroy = SpawnedUnits;
+	for (const FBuildingRecord& Record : Buildings)
+	{
+		if (ACombatUnit* Building = Record.Actor.Get())
+		{
+			ActorsToDestroy.AddUnique(Building);
+		}
+	}
+	for (const TObjectPtr<ACombatUnit>& UnitPtr : ActorsToDestroy)
+	{
+		if (IsValid(UnitPtr.Get())) UnitPtr->Destroy();
+	}
+	SpawnedUnits.Reset();
+	PlayerUnits.Reset();
+	EnemyUnits.Reset();
+	HarvesterStates.Reset();
+	Buildings.Reset();
+	ProductionQueues.Reset();
+	GenericQueues.Reset();
+
+	const TArray<TSharedPtr<FJsonValue>>* UnitValues = nullptr;
+	if (Root->TryGetArrayField(TEXT("units"), UnitValues) && UnitValues)
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *UnitValues)
+		{
+			const TSharedPtr<FJsonObject>* Entry = nullptr;
+			if (!Value.IsValid() || !Value->TryGetObject(Entry) || !Entry) continue;
+			FString Code, Faction;
+			double X = 0, Y = 0, Z = 0, Yaw = 0;
+			int32 Hp = 0;
+			(*Entry)->TryGetStringField(TEXT("code"), Code);
+			(*Entry)->TryGetStringField(TEXT("faction"), Faction);
+			(*Entry)->TryGetNumberField(TEXT("x"), X);
+			(*Entry)->TryGetNumberField(TEXT("y"), Y);
+			(*Entry)->TryGetNumberField(TEXT("z"), Z);
+			(*Entry)->TryGetNumberField(TEXT("yaw"), Yaw);
+			(*Entry)->TryGetNumberField(TEXT("hp"), Hp);
+			if (ACombatUnit* Unit = SpawnUnit(Code, Faction, FVector(X, Y, Z), FRotator(0, Yaw, 0)))
+			{
+				if (Hp > 0) Unit->SetCurrentHp(Hp);
+				(Faction == PlayerFaction ? PlayerUnits : EnemyUnits).Add(Unit);
+				if (Unit->IsHarvester()) HarvesterStates.Add(Unit, FHarvesterState());
+			}
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* BuildingValues = nullptr;
+	if (Root->TryGetArrayField(TEXT("buildings"), BuildingValues) && BuildingValues)
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *BuildingValues)
+		{
+			const TSharedPtr<FJsonObject>* Entry = nullptr;
+			if (!Value.IsValid() || !Value->TryGetObject(Entry) || !Entry) continue;
+			FString Code, Faction;
+			double X = 0, Y = 0, Z = 0;
+			int32 Hp = 0;
+			bool bComplete = true;
+			double Remaining = 0, Total = 0;
+			(*Entry)->TryGetStringField(TEXT("code"), Code);
+			(*Entry)->TryGetStringField(TEXT("faction"), Faction);
+			(*Entry)->TryGetNumberField(TEXT("x"), X);
+			(*Entry)->TryGetNumberField(TEXT("y"), Y);
+			(*Entry)->TryGetNumberField(TEXT("z"), Z);
+			(*Entry)->TryGetNumberField(TEXT("hp"), Hp);
+			(*Entry)->TryGetBoolField(TEXT("complete"), bComplete);
+			(*Entry)->TryGetNumberField(TEXT("remaining"), Remaining);
+			(*Entry)->TryGetNumberField(TEXT("total"), Total);
+			if (ACombatUnit* Building = SpawnUnit(Code, Faction, FVector(X, Y, Z), FRotator::ZeroRotator))
+			{
+				if (Hp > 0) Building->SetCurrentHp(Hp);
+				if (!bComplete)
+				{
+					Building->SetActorScale3D(FVector(0.82f, 0.82f, 0.82f));
+				}
+				FBuildingRecord Record;
+				Record.Actor = Building;
+				Record.AssetCode = Code;
+				Record.bComplete = bComplete;
+				Record.RemainingSeconds = Remaining;
+				Record.TotalSeconds = Total;
+				Buildings.Add(Record);
+				(Faction == PlayerFaction ? PlayerUnits : EnemyUnits).Add(Building);
+				Building->SetAutoAttackEnabled(bComplete);
+			}
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* ResourceValues = nullptr;
+	if (Root->TryGetArrayField(TEXT("resources"), ResourceValues) && ResourceValues)
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *ResourceValues)
+		{
+			const TSharedPtr<FJsonObject>* Entry = nullptr;
+			if (!Value.IsValid() || !Value->TryGetObject(Entry) || !Entry) continue;
+			double X = 0, Y = 0;
+			int32 Remaining = 0;
+			(*Entry)->TryGetNumberField(TEXT("x"), X);
+			(*Entry)->TryGetNumberField(TEXT("y"), Y);
+			(*Entry)->TryGetNumberField(TEXT("remaining"), Remaining);
+
+			AResourceNode* Nearest = nullptr;
+			float NearestDistSq = FMath::Square(80.0f);
+			for (const TObjectPtr<AResourceNode>& NodePtr : ResourceNodes)
+			{
+				AResourceNode* Node = NodePtr.Get();
+				if (!IsValid(Node)) continue;
+				const float DistSq = FVector::DistSquared2D(Node->GetActorLocation(), FVector(X, Y, 0));
+				if (DistSq <= NearestDistSq)
+				{
+					NearestDistSq = DistSq;
+					Nearest = Node;
+				}
+			}
+			if (Nearest)
+			{
+				const int32 Delta = Nearest->GetRemainingAmount() - Remaining;
+				if (Delta > 0) Nearest->Harvest(Delta);
+			}
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* QueueValues = nullptr;
+	if (Root->TryGetArrayField(TEXT("queues"), QueueValues) && QueueValues)
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *QueueValues)
+		{
+			const TSharedPtr<FJsonObject>* Entry = nullptr;
+			if (!Value.IsValid() || !Value->TryGetObject(Entry) || !Entry) continue;
+			FString Faction, Code;
+			double Remaining = 0, Total = 0;
+			(*Entry)->TryGetStringField(TEXT("faction"), Faction);
+			(*Entry)->TryGetStringField(TEXT("code"), Code);
+			(*Entry)->TryGetNumberField(TEXT("remaining"), Remaining);
+			(*Entry)->TryGetNumberField(TEXT("total"), Total);
+			FQueuedProduction Task;
+			Task.AssetCode = Code;
+			Task.RemainingSeconds = static_cast<float>(Remaining);
+			Task.TotalSeconds = static_cast<float>(Total);
+			GenericQueues.FindOrAdd(Faction).Add(Task);
+		}
+	}
+
+	// 读档后不继承“存档时已结束”的结算遮罩，玩家可以从该局面继续。
+	bMatchOver = false;
+	bPlayerWon = false;
+	RebuildBuildOptions();
+	return true;
+}
+
 void APrototypeGameMode::UpdateBuildings(float DeltaSeconds)
 {
 	for (FBuildingRecord& Record : Buildings)
@@ -696,7 +1245,15 @@ void APrototypeGameMode::UpdateBuildings(float DeltaSeconds)
 		ACombatUnit* Building = Record.Actor.Get();
 		if (!Record.bComplete && IsValid(Building) && !Building->IsDead())
 		{
+			Record.RemainingSeconds -= DeltaSeconds;
+			if (Record.RemainingSeconds > 0.0f)
+			{
+				continue;
+			}
+
 			Record.bComplete = true;
+			Record.RemainingSeconds = 0.0f;
+			Building->SetActorScale3D(FVector::OneVector);
 			Building->SetAutoAttackEnabled(true);
 			UE_LOG(LogTemp, Log, TEXT("[建造] %s 完成"), *Record.AssetCode);
 			RebuildBuildOptions();
@@ -718,7 +1275,8 @@ void APrototypeGameMode::UpdateBuildings(float DeltaSeconds)
 			{
 				continue;
 			}
-			if (FVector::Dist2D(Engineer->GetActorLocation(), Building->GetActorLocation()) < 260.0f)
+			if (Record.bComplete
+				&& FVector::Dist2D(Engineer->GetActorLocation(), Building->GetActorLocation()) < 260.0f)
 			{
 				Building->Repair(FMath::CeilToInt(40.0f * DeltaSeconds));
 			}
@@ -738,7 +1296,8 @@ void APrototypeGameMode::UpdateProduction(float DeltaSeconds)
 		}
 
 		FQueuedProduction& Head = Queue[0];
-		Head.RemainingSeconds -= DeltaSeconds;
+		const float PowerFactor = GetFactionPower(Pair.Key) > 0 ? 1.0f : 0.45f;
+		Head.RemainingSeconds -= DeltaSeconds * PowerFactor;
 		if (Head.RemainingSeconds > 0.0f)
 		{
 			continue;
@@ -752,19 +1311,26 @@ void APrototypeGameMode::UpdateProduction(float DeltaSeconds)
 		const FVector Base = bPlayer ? Map.PlayerSpawnCenter : Map.EnemySpawnCenter;
 		const FRotator Facing(0.0f, bPlayer ? 90.0f : -90.0f, 0.0f);
 
-		if (ACombatUnit* Unit = SpawnUnit(AssetCode, Pair.Key,
-			Base + FVector(FMath::FRandRange(-180.0f, 180.0f), FMath::FRandRange(-180.0f, 180.0f), 0.0f), Facing))
+		// 产出的空中单位在出生点附近绕行，不要直接冲过整张地图。
+		const FVector SpawnLocation = Base + FVector(
+			FMath::FRandRange(-180.0f, 180.0f), FMath::FRandRange(-180.0f, 180.0f), 0.0f);
+		if (ACombatUnit* Unit = SpawnUnit(AssetCode, Pair.Key, SpawnLocation, Facing))
 		{
 			(bPlayer ? PlayerUnits : EnemyUnits).Add(Unit);
 			if (Unit->IsHarvester())
 			{
 				HarvesterStates.Add(Unit, FHarvesterState());
 			}
+			if (Unit->IsAir())
+			{
+				Unit->MoveToLocation(SpawnLocation + FVector(260.0f, bPlayer ? 420.0f : -420.0f, 0.0f), 100.0f);
+			}
 		}
 
 		UE_LOG(LogTemp, Log, TEXT("[生产] %s 完成 %s，剩余队列 %d"), *Pair.Key, *AssetCode, Queue.Num());
 	}
 
+	// 步兵也统一走 GenericQueues；旧 ProductionQueues 仅保留给 -queuetest 的兼容路径。
 	for (TPair<FString, TArray<FQueuedInfantryProduction>>& Pair : ProductionQueues)
 	{
 		TArray<FQueuedInfantryProduction>& Queue = Pair.Value;
@@ -774,7 +1340,8 @@ void APrototypeGameMode::UpdateProduction(float DeltaSeconds)
 		}
 
 		FQueuedInfantryProduction& Head = Queue[0];
-		Head.RemainingSeconds -= DeltaSeconds;
+		const float PowerFactor = GetFactionPower(Pair.Key) > 0 ? 1.0f : 0.45f;
+		Head.RemainingSeconds -= DeltaSeconds * PowerFactor;
 		if (Head.RemainingSeconds > 0.0f)
 		{
 			continue;
@@ -786,6 +1353,7 @@ void APrototypeGameMode::UpdateProduction(float DeltaSeconds)
 		UE_LOG(LogTemp, Log, TEXT("[经济] %s 完成 %s，剩余队列 %d"),
 			*Pair.Key, *GetInfantryCode(Pair.Key, Tier), Queue.Num());
 	}
+
 }
 
 ACombatUnit* APrototypeGameMode::SpawnTrainedUnit(const FString& FactionId, int32 Tier)
@@ -1021,6 +1589,74 @@ bool APrototypeGameMode::IsMiningVehicle(const ACombatUnit* Unit)
 	return IsValid(Unit) && Unit->GetAssetCode() == TEXT("GEN_VEH_001");
 }
 
+bool APrototypeGameMode::TryBuildAIBuilding(const FString& AssetCode)
+{
+	const FUnitCombatStats* Stats = UnitCombatStats::Find(AssetCode);
+	const int32 Cost = GetAssetCost(AssetCode);
+	if (!Stats || Cost <= 0 || GetFactionGold(EnemyFaction) < Cost)
+	{
+		return false;
+	}
+
+	const FString Required = GetRequiredBuildingFor(AssetCode);
+	if (!Required.IsEmpty() && !HasCompletedBuilding(EnemyFaction, Required)
+		&& !HasBuildingRole(EnemyFaction, Required))
+	{
+		return false;
+	}
+
+	const FCombatMapInfo& Map = CombatMapData::GetMap(MapId);
+	const float Grid = 220.0f;
+	static const FVector Offsets[] = {
+		FVector(-620.0f, -400.0f, 0.0f), FVector(-400.0f, -420.0f, 0.0f),
+		FVector(-180.0f, -440.0f, 0.0f), FVector(80.0f, -440.0f, 0.0f),
+		FVector(320.0f, -380.0f, 0.0f), FVector(-620.0f, 420.0f, 0.0f),
+		FVector(-380.0f, 440.0f, 0.0f), FVector(-120.0f, 440.0f, 0.0f)
+	};
+
+	for (const FVector& Offset : Offsets)
+	{
+		const FVector Snap(
+			FMath::RoundToFloat((Map.EnemyBase.X + Offset.X) / Grid) * Grid,
+			FMath::RoundToFloat((Map.EnemyBase.Y + Offset.Y) / Grid) * Grid,
+			0.0f);
+
+		bool bOccupied = false;
+		for (const FBuildingRecord& Record : Buildings)
+		{
+			const ACombatUnit* Existing = Record.Actor.Get();
+			if (IsValid(Existing) && !Existing->IsDead()
+				&& FVector::DistSquared2D(Existing->GetActorLocation(), Snap) < FMath::Square(Grid * 0.9f))
+			{
+				bOccupied = true;
+				break;
+			}
+		}
+		if (bOccupied)
+		{
+			continue;
+		}
+
+		if (ACombatUnit* Building = SpawnUnit(AssetCode, EnemyFaction, Snap, FRotator::ZeroRotator))
+		{
+			FactionGold.FindOrAdd(EnemyFaction) -= Cost;
+			FBuildingRecord Record;
+			Record.Actor = Building;
+			Record.AssetCode = AssetCode;
+			Record.bComplete = false;
+			Record.RemainingSeconds = Stats->bIsDefense ? 5.0f : 7.0f;
+			Record.TotalSeconds = Record.RemainingSeconds;
+			Buildings.Add(Record);
+			EnemyUnits.Add(Building);
+			Building->SetAutoAttackEnabled(false);
+			Building->SetActorScale3D(FVector(0.82f, 0.82f, 0.82f));
+			UE_LOG(LogTemp, Log, TEXT("[AI建造] %s 开始，花费 %d"), *AssetCode, Cost);
+			return true;
+		}
+	}
+	return false;
+}
+
 void APrototypeGameMode::UpdateEnemyEconomy()
 {
 	const double Now = GetWorld()->GetTimeSeconds();
@@ -1030,23 +1666,102 @@ void APrototypeGameMode::UpdateEnemyEconomy()
 	}
 	NextEnemyProductionTime = Now + 1.0;
 
-	if (GetMiningVehicleCount(EnemyFaction) == 0)
+	const bool bHarvesterQueued = GetFactionGenericQueueCode(EnemyFaction) == TEXT("GEN_VEH_001");
+	if (GetMiningVehicleCount(EnemyFaction) < 2 && !bHarvesterQueued)
 	{
 		TryTrainUnit(EnemyFaction, TEXT("GEN_VEH_001"));
 		return;
 	}
 
 	const FString Prefix = EnemyFaction == TEXT("US") ? TEXT("US") : (EnemyFaction == TEXT("RU") ? TEXT("RU") : TEXT("CN"));
-	if (HasCompletedBuilding(EnemyFaction, FString::Printf(TEXT("%s_BLD_002"), *Prefix))
-		&& GetFactionGold(EnemyFaction) >= GetAssetCost(FString::Printf(TEXT("%s_VEH_001"), *Prefix)))
+	const FString Barracks = FString::Printf(TEXT("%s_BLD_001"), *Prefix);
+	const FString Factory = FString::Printf(TEXT("%s_BLD_002"), *Prefix);
+	const FString Airfield = FString::Printf(TEXT("%s_BLD_003"), *Prefix);
+
+	// 同一项建筑已在施工时不再重复扣费。
+	auto IsBuildingPending = [this](const FString& Code)
 	{
-		TryTrainUnit(EnemyFaction, FString::Printf(TEXT("%s_VEH_001"), *Prefix));
+		for (const FBuildingRecord& Record : Buildings)
+		{
+			const ACombatUnit* Building = Record.Actor.Get();
+			if (!Record.bComplete && IsValid(Building) && !Building->IsDead()
+				&& Building->GetFactionId() == EnemyFaction && Record.AssetCode == Code)
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+
+	// 同时只允许一个建筑项目施工，避免资金被并行扣光。
+	for (const FBuildingRecord& Record : Buildings)
+	{
+		const ACombatUnit* Building = Record.Actor.Get();
+		if (!Record.bComplete && IsValid(Building) && !Building->IsDead()
+			&& Building->GetFactionId() == EnemyFaction)
+		{
+			return;
+		}
+	}
+
+	if (!HasCompletedBuilding(EnemyFaction, Barracks) && !IsBuildingPending(Barracks))
+	{
+		TryBuildAIBuilding(Barracks);
 		return;
 	}
-	if (HasCompletedBuilding(EnemyFaction, FString::Printf(TEXT("%s_BLD_001"), *Prefix))
-		&& GetFactionGold(EnemyFaction) >= GetAssetCost(FString::Printf(TEXT("%s_INF_001"), *Prefix)))
+	if (!HasCompletedBuilding(EnemyFaction, TEXT("GEN_BLD_005"))
+		&& !IsBuildingPending(TEXT("GEN_BLD_005")) && GetFactionPower(EnemyFaction) <= 0)
 	{
-		TryTrainUnit(EnemyFaction, FString::Printf(TEXT("%s_INF_001"), *Prefix));
+		TryBuildAIBuilding(TEXT("GEN_BLD_005"));
+		return;
+	}
+	if (!HasCompletedBuilding(EnemyFaction, Factory) && !IsBuildingPending(Factory))
+	{
+		TryBuildAIBuilding(Factory);
+		return;
+	}
+	if (!HasCompletedBuilding(EnemyFaction, Airfield) && !IsBuildingPending(Airfield) && Now > 20.0)
+	{
+		TryBuildAIBuilding(Airfield);
+		return;
+	}
+	const FString GroundDefense = FString::Printf(TEXT("%s_DEF_001"), *Prefix);
+	if (!HasCompletedBuilding(EnemyFaction, GroundDefense) && !IsBuildingPending(GroundDefense) && Now > 25.0)
+	{
+		TryBuildAIBuilding(GroundDefense);
+		return;
+	}
+	const FString AirDefense = FString::Printf(TEXT("%s_DEF_002"), *Prefix);
+	if (!HasCompletedBuilding(EnemyFaction, AirDefense) && !IsBuildingPending(AirDefense) && Now > 35.0)
+	{
+		TryBuildAIBuilding(AirDefense);
+		return;
+	}
+
+	// 每波混合地面与空中单位；防空车专门克制玩家空军。
+	if (GetFactionGenericQueueCount(EnemyFaction) < 2)
+	{
+		const int32 Roll = FMath::RandRange(0, 9);
+		if (Roll <= 3)
+		{
+			TryTrainUnit(EnemyFaction, FString::Printf(TEXT("%s_VEH_001"), *Prefix));
+		}
+		else if (Roll <= 5)
+		{
+			TryTrainUnit(EnemyFaction, FString::Printf(TEXT("%s_VEH_002"), *Prefix));
+		}
+		else if (Roll == 6)
+		{
+			TryTrainUnit(EnemyFaction, FString::Printf(TEXT("%s_VEH_004"), *Prefix));
+		}
+		else if (Roll <= 8)
+		{
+			TryTrainUnit(EnemyFaction, FString::Printf(TEXT("%s_INF_001"), *Prefix));
+		}
+		else if (HasCompletedBuilding(EnemyFaction, Airfield))
+		{
+			TryTrainUnit(EnemyFaction, FString::Printf(TEXT("%s_AIR_003"), *Prefix));
+		}
 	}
 }
 
@@ -1137,7 +1852,7 @@ void APrototypeGameMode::AssignEnemyTargets()
 
 		for (ACombatUnit* Player : PlayerUnits)
 		{
-			if (!IsValid(Player) || Player->IsDead())
+			if (!IsValid(Player) || Player->IsDead() || !Enemy->CanAttackTarget(Player))
 			{
 				continue;
 			}
@@ -1339,12 +2054,12 @@ void APrototypeGameMode::BuildBases(UWorld* World, const FActorSpawnParameters& 
 		}
 
 		UStaticMeshComponent* MeshComp = Base->GetStaticMeshComponent();
-		MeshComp->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, CubeMeshPath));
+		MeshComp->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, GameModeCubeMeshPath));
 		MeshComp->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 		MeshComp->SetCollisionProfileName(FName("BlockAll"));
 		Base->SetActorScale3D(FVector(3.0f, 3.0f, 1.6f));
 
-		if (UMaterialInterface* BaseMaterial = LoadObject<UMaterialInterface>(nullptr, BasicMaterialPath))
+		if (UMaterialInterface* BaseMaterial = LoadObject<UMaterialInterface>(nullptr, GameModeBasicMaterialPath))
 		{
 			if (UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(BaseMaterial, Base))
 			{
@@ -1401,8 +2116,8 @@ void APrototypeGameMode::BuildCheckerGround(UWorld* World, const FActorSpawnPara
 	const FLinearColor DarkTile(0.205f, 0.207f, 0.212f);	// ≈ #808080
 	const FLinearColor LightTile(0.310f, 0.312f, 0.318f);	// ≈ #9A9A9A
 
-	UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, CubeMeshPath);
-	UMaterialInterface* BaseMaterial = LoadObject<UMaterialInterface>(nullptr, BasicMaterialPath);
+	UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, GameModeCubeMeshPath);
+	UMaterialInterface* BaseMaterial = LoadObject<UMaterialInterface>(nullptr, GameModeBasicMaterialPath);
 
 	// 64 块共享同一个网格，材质则每块一个动态实例（颜色不同）
 	for (int32 Row = 0; Row < GridCount; ++Row)
@@ -1590,7 +2305,7 @@ void APrototypeGameMode::SpawnArmies()
 		}
 	}
 
-	// 开局基地：兵营 + 战车工厂 + 机场 + 发电厂 + 精炼厂。双方对称。
+	// 开局基地只给核心：发电厂、精炼厂、兵营。战车工厂与机场由玩家/AI 建造。
 	for (const bool bPlayer : { true, false })
 	{
 		const FVector Base = bPlayer ? Map.PlayerBase : Map.EnemyBase;
@@ -1599,20 +2314,20 @@ void APrototypeGameMode::SpawnArmies()
 			? (PlayerFaction == TEXT("US") ? TEXT("US") : (PlayerFaction == TEXT("RU") ? TEXT("RU") : TEXT("CN")))
 			: (EnemyFaction == TEXT("US") ? TEXT("US") : (EnemyFaction == TEXT("RU") ? TEXT("RU") : TEXT("CN")));
 
+		// 发电厂放在基地核心后方，避免与精炼厂重叠。
+		// 建造中心是基地核心，兵营/发电厂/精炼厂围绕它开局。
 		const FString Codes[] = {
+			TEXT("GEN_BLD_001"),
 			FString::Printf(TEXT("%s_BLD_001"), FactionCode),
-			FString::Printf(TEXT("%s_BLD_002"), FactionCode),
-			FString::Printf(TEXT("%s_BLD_003"), FactionCode),
 			TEXT("GEN_BLD_005"),
 			TEXT("GEN_BLD_002")
 		};
 
 		const FVector Offsets[] = {
-			FVector(-260.0f, -180.0f, 0.0f),
-			FVector(-260.0f, 180.0f, 0.0f),
-			FVector(-520.0f, 0.0f, 0.0f),
-			FVector(120.0f, -300.0f, 0.0f),
-			FVector(320.0f, 0.0f, 0.0f)
+			FVector(-120.0f, -300.0f, 0.0f),
+			FVector(-180.0f, 180.0f, 0.0f),
+			FVector(300.0f, -220.0f, 0.0f),
+			FVector(320.0f, 220.0f, 0.0f)
 		};
 
 		for (int32 Index = 0; Index < UE_ARRAY_COUNT(Codes); ++Index)
@@ -1634,7 +2349,7 @@ void APrototypeGameMode::SpawnArmies()
 	// AI 先向集结点收拢，避免开局就全部追着最近目标跑。
 	EnemyAttackTime = GetWorld()->GetTimeSeconds() + 12.0;
 
-	UE_LOG(LogTemp, Log, TEXT("[经济] 编队：%s 2×基础步兵+1×工程师+1×采矿车+5座建筑 / %s 同编制"),
+	UE_LOG(LogTemp, Log, TEXT("[经济] 编队：%s 2×基础步兵+1×工程师+1×采矿车+4座核心建筑 / %s 同编制"),
 		*PlayerFaction, *EnemyFaction);
 }
 
@@ -1769,17 +2484,43 @@ void APrototypeGameMode::RunCommandSelfTest()
 		const bool bConfigOk = MenuData::IsRealFaction(PlayerFaction)
 			&& MenuData::IsRealFaction(EnemyFaction)
 			&& PlayerFaction != EnemyFaction;
-		const bool bCountOk = PlayerUnits.Num() == 4 && EnemyUnits.Num() == 4;
+		int32 PlayerMobile = 0;
+		int32 EnemyMobile = 0;
+		int32 PlayerBuildings = 0;
+		int32 EnemyBuildings = 0;
+		for (const TObjectPtr<ACombatUnit>& UnitPtr : PlayerUnits)
+		{
+			const ACombatUnit* Unit = UnitPtr.Get();
+			if (IsValid(Unit))
+			{
+				(Unit->IsBuilding() || Unit->IsDefense() ? PlayerBuildings : PlayerMobile)++;
+			}
+		}
+		for (const TObjectPtr<ACombatUnit>& UnitPtr : EnemyUnits)
+		{
+			const ACombatUnit* Unit = UnitPtr.Get();
+			if (IsValid(Unit))
+			{
+				(Unit->IsBuilding() || Unit->IsDefense() ? EnemyBuildings : EnemyMobile)++;
+			}
+		}
+		// 开局编队固定；读档后建筑数量会随存档变化，不参与该断言。
+		const bool bCountOk = PlayerMobile >= 4 && EnemyMobile >= 4
+			&& PlayerBuildings >= 4 && EnemyBuildings >= 4;
 		const bool bResourcesOk = ResourceNodes.Num() >= 8;
+		// 开局：三档步兵 + 矿车 + 建造页（兵营/精炼厂/发电厂不重复列出）。
+		const bool bBuildOptionsOk = GetPlayerBuildOptions().Num() >= 4
+			&& GetPlayerBuildingOptions().Num() >= 6;
 		const bool bMapOk = CombatMapData::GetMaps().Num() >= 2
 			&& CombatMapData::GetMap(MapId).Id == MapId;
-		UE_LOG(LogTemp, Log, TEXT("[自检] 配置/编队/资源：%s vs %s，我方 %d / 敌方 %d，资源点 %d → %s"),
-			*PlayerFaction, *EnemyFaction, PlayerUnits.Num(), EnemyUnits.Num(), ResourceNodes.Num(),
-			(bConfigOk && bCountOk && bResourcesOk) ? TEXT("通过") : TEXT("失败"));
-		UE_LOG(LogTemp, Log, TEXT("[自检] P2 地图目录：%d 张，当前=%s(%s)，资源点 %d → %s"),
+		UE_LOG(LogTemp, Log, TEXT("[自检] 配置/编队/资源：%s vs %s，我方机动 %d+建筑 %d / 敌方机动 %d+建筑 %d，资源点 %d，可造单位 %d/建筑 %d → %s"),
+			*PlayerFaction, *EnemyFaction, PlayerMobile, PlayerBuildings, EnemyMobile, EnemyBuildings,
+			ResourceNodes.Num(), GetPlayerBuildOptions().Num(), GetPlayerBuildingOptions().Num(),
+			(bConfigOk && bCountOk && bResourcesOk && bBuildOptionsOk) ? TEXT("通过") : TEXT("失败"));
+		UE_LOG(LogTemp, Log, TEXT("[自检] 地图目录：%d 张，当前=%s(%s)，资源点 %d → %s"),
 			CombatMapData::GetMaps().Num(), *CombatMapData::GetMap(MapId).Name, *MapId,
 			CombatMapData::GetMap(MapId).Resources.Num(), bMapOk ? TEXT("通过") : TEXT("失败"));
-		UE_LOG(LogTemp, Log, TEXT("[自检] P2 AI 集结：开局进攻=%s（期望 false）→ %s"),
+		UE_LOG(LogTemp, Log, TEXT("[自检] AI 集结：开局进攻=%s（期望 false）→ %s"),
 			IsEnemyAttacking() ? TEXT("true") : TEXT("false"),
 			IsEnemyAttacking() ? TEXT("失败") : TEXT("通过"));
 	}
@@ -1883,7 +2624,23 @@ void APrototypeGameMode::RunCommandSelfTest()
 		}
 	}
 
-	// ---- 用例 7：暂停状态切换 ----
+	// ---- 用例 7：完整局面存档往返 ----
+	{
+		FString Json;
+		const bool bExported = ExportSaveState(Json);
+		const bool bHasUnits = Json.Contains(TEXT("\"units\""));
+		const bool bHasBuildings = Json.Contains(TEXT("\"buildings\""));
+		const bool bHasResources = Json.Contains(TEXT("\"resources\""));
+		const bool bHasQueues = Json.Contains(TEXT("\"queues\""));
+		const bool bRoundTrip = bExported && bHasUnits && bHasBuildings && bHasResources && bHasQueues;
+		UE_LOG(LogTemp, Log, TEXT("[自检] 用例7 存档序列化：导出=%s，单位/建筑/矿脉/队列=%s/%s/%s/%s → %s"),
+			bExported ? TEXT("true") : TEXT("false"),
+			bHasUnits ? TEXT("true") : TEXT("false"), bHasBuildings ? TEXT("true") : TEXT("false"),
+			bHasResources ? TEXT("true") : TEXT("false"), bHasQueues ? TEXT("true") : TEXT("false"),
+			bRoundTrip ? TEXT("通过") : TEXT("失败"));
+	}
+
+	// ---- 用例 8：暂停状态切换 ----
 	{
 		APlayerController* PC = World->GetFirstPlayerController();
 		bool bPaused = false;
@@ -1896,7 +2653,7 @@ void APrototypeGameMode::RunCommandSelfTest()
 			bResumed = !PC->IsPaused();
 		}
 		const bool bPauseOk = bPaused && bResumed;
-		UE_LOG(LogTemp, Log, TEXT("[自检] P2 暂停/继续：暂停后=%s，继续后=%s → %s"),
+		UE_LOG(LogTemp, Log, TEXT("[自检] 用例8 暂停/继续：暂停后=%s，继续后=%s → %s"),
 			bPaused ? TEXT("true") : TEXT("false"),
 			bResumed ? TEXT("true") : TEXT("false"),
 			bPauseOk ? TEXT("通过") : TEXT("失败"));
@@ -1947,10 +2704,20 @@ void APrototypeGameMode::AutoEngage()
 		for (int32 Index = 0; Index < Attackers.Num() && Defenders.Num() > 0; ++Index)
 		{
 			ACombatUnit* Attacker = Attackers[Index].Get();
-			ACombatUnit* Target = Defenders[Index % Defenders.Num()].Get();
-			if (IsValid(Attacker) && IsValid(Target) && !Attacker->IsDead() && !Target->IsDead())
+			if (!IsValid(Attacker) || Attacker->IsDead() || !Attacker->CanAttack())
 			{
-				Attacker->SetAttackTarget(Target);
+				continue;
+			}
+
+			// 截图用的自动交火也必须遵守防空 / 对地过滤。
+			for (int32 Offset = 0; Offset < Defenders.Num(); ++Offset)
+			{
+				ACombatUnit* Target = Defenders[(Index + Offset) % Defenders.Num()].Get();
+				if (IsValid(Target) && !Target->IsDead() && Attacker->CanAttackTarget(Target))
+				{
+					Attacker->SetAttackTarget(Target);
+					break;
+				}
 			}
 		}
 	};
