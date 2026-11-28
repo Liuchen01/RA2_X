@@ -16,11 +16,46 @@ struct FQueuedInfantryProduction
 	float TotalSeconds = 1.0f;
 };
 
+/** 一台采矿车的当前采集状态 */
+struct FHarvesterState
+{
+	TWeakObjectPtr<AResourceNode> Target;
+	int32 Cargo = 0;
+	float ExtractionAccumulator = 0.0f;
+	bool bAutoHarvest = true;
+};
+
+/** 通用生产任务：任何资产 Code 都走同一队列 */
+struct FQueuedProduction
+{
+	FString AssetCode;
+	float RemainingSeconds = 0.0f;
+	float TotalSeconds = 1.0f;
+};
+
+/** 建筑记录 */
+struct FBuildingRecord
+{
+	TWeakObjectPtr<ACombatUnit> Actor;
+	FString AssetCode;
+	bool bComplete = false;
+};
+
+/** 建造栏选项 */
+struct FBuildOption
+{
+	FString AssetCode;
+	FString Name;
+	int32 Cost = 0;
+	float BuildSeconds = 0.0f;
+	FString RequiredBuilding;
+};
+
 /**
  * 战斗原型关卡规则。
  *
- * P1 最小经济：三阵营步兵为主，固定基地 + 三类中立资源点 + 工程师占领 + 持续收入 + 步兵训练。
- * 不做建筑树、矿车、资源采集动画和正式 AI；AI 与玩家共用同一套占领与扣费生产规则。
+ * 红警式对局：全兵种生产、基地建筑、电力、采矿车、建筑放置与 AI。
+ * 美术仍使用可辨识的程序化方块，玩法数据来自 MenuData / UnitCombatStats。
  */
 UCLASS()
 class APrototypeGameMode : public AGameModeBase
@@ -54,11 +89,14 @@ public:
 	/** 指定阵营当前黄金 */
 	int32 GetFactionGold(const FString& FactionId) const;
 
-	/** 指定阵营当前每秒收入 */
+	/** 指定阵营当前采矿速率，用于 HUD 估算显示 */
 	int32 GetFactionIncome(const FString& FactionId) const;
 
-	/** 指定阵营已占领资源点数量 */
-	int32 GetOwnedResourceCount(const FString& FactionId) const;
+	/** 地图上尚未采空的矿脉数量 */
+	int32 GetRemainingResourceNodeCount() const;
+
+	/** 指定阵营存活采矿车数量 */
+	int32 GetMiningVehicleCount(const FString& FactionId) const;
 
 	/** 指定阵营的存活单位数 */
 	int32 GetAliveCount(const FString& FactionId) const;
@@ -90,9 +128,58 @@ public:
 	/** 玩家按 1/2/3 时调用 */
 	void TryTrainPlayerInfantry(int32 Tier);
 
+	/** 通用生产：任何单位 Code */
+	bool TryTrainUnit(const FString& FactionId, const FString& AssetCode);
+
+	/** 资产查询 */
+	static int32 GetAssetCost(const FString& AssetCode);
+	static int32 GetAssetHp(const FString& AssetCode);
+	static FString GetAssetName(const FString& AssetCode);
+	static FString GetAssetRole(const FString& AssetCode);
+	static FString GetRequiredBuildingFor(const FString& AssetCode);
+	static int32 GetBuildingPowerOutput(const FString& AssetCode);
+	static int32 GetBuildingPowerUse(const FString& AssetCode);
+	static int32 GetUnitPopulation(const FString& AssetCode);
+
 	/** 玩家训练是否成功，用于 HUD 反馈 */
 	bool DidLastPlayerTrainSucceed() const { return bLastPlayerTrainSucceeded; }
 	FString GetLastPlayerTrainMessage() const { return LastPlayerTrainMessage; }
+
+	/** 当前可生产单位 / 建筑 */
+	TArray<FBuildOption> GetPlayerBuildOptions() const;
+	TArray<FBuildOption> GetPlayerBuildingOptions() const;
+
+	/** 玩家请求建造一项资产 */
+	bool TryBuildPlayerAsset(const FString& AssetCode);
+
+	/** 电力 / 人口 */
+	int32 GetPlayerPower() const;
+	int32 GetPlayerPowerCapacity() const;
+	int32 GetPlayerPopulation() const;
+	int32 GetPlayerPopulationCap() const;
+
+	/** 已完工建筑查询 */
+	bool HasCompletedBuilding(const FString& FactionId, const FString& AssetCode) const;
+	bool HasBuildingRole(const FString& FactionId, const FString& RoleKeyword) const;
+
+	/** 存档 / 读档 */
+	bool ExportSaveState(FString& OutJson) const;
+	bool ImportSaveState(const FString& Json);
+
+	/** 建筑放置 */
+	bool IsPlacingBuilding() const { return !PendingBuildingCode.IsEmpty(); }
+	const FString& GetPendingBuildingCode() const { return PendingBuildingCode; }
+	bool TryPlacePendingBuilding(const FVector& Location);
+	void CancelBuildingPlacement();
+
+	/** 玩家左键点矿脉：让选中的采矿车前往采集 */
+	void CommandHarvest(ACombatUnit* Unit, AResourceNode* Node);
+
+	/** 玩家手动移动采矿车时取消自动采矿，直到再次点矿脉 */
+	void ClearHarvestOrder(ACombatUnit* Unit);
+
+	/** 是否为通用采矿车 */
+	static bool IsMiningVehicle(const ACombatUnit* Unit);
 
 protected:
 	/** 解析 ?PlayerFaction=CN?EnemyFaction=US?StartMoney=10000 */
@@ -113,10 +200,10 @@ protected:
 	/** 生成双方固定基地 */
 	void BuildBases(UWorld* World, const FActorSpawnParameters& SpawnParams);
 
-	/** 生成黄金矿 / 宝石矿 / 油田三个中立资源点 */
+	/** 按地图数据生成多片矿脉 */
 	void BuildResourceNodes(UWorld* World, const FActorSpawnParameters& SpawnParams);
 
-	/** 按配置生成双方步兵：2 基础步兵 + 1 工程师 */
+	/** 按配置生成双方步兵与采矿车 */
 	void SpawnArmies();
 
 	/** 生成一个战斗单位并初始化 */
@@ -129,17 +216,23 @@ protected:
 	/** 推进双方生产队列，完成时出兵 */
 	void UpdateProduction(float DeltaSeconds);
 
-	/** 开局自动选中玩家单位，降低演示操作成本 */
+	/** 开局只选中步兵，避免玩家还没操作就看到全选状态 */
 	void AutoSelectPlayerUnits();
 
-	/** 工程师靠近资源点后占领 */
-	void UpdateResourceCapture();
+	/** 逐帧推进采矿车：去矿脉、装矿、回基地卸货 */
+	void UpdateHarvesting(float DeltaSeconds);
 
-	/** 每秒结算资源收入 */
-	void TickEconomy();
+	/** 每帧推进建筑建造与工程师维修 */
+	void UpdateBuildings(float DeltaSeconds);
 
-	/** 敌方最小经济 AI：派工程师占点，按资金训练步兵 */
+	/** 刷新玩家可用建造列表 */
+	void RebuildBuildOptions();
+
+	/** 敌方最小经济 AI：维持采矿并按资金训练步兵 */
 	void UpdateEnemyEconomy();
+
+	/** 找到离指定位置最近的未采空矿脉 */
+	AResourceNode* FindNearestResourceNode(const FVector& Location) const;
 
 	/** AI 在开战前围绕集结点集结 */
 	void RallyEnemyUnits();
@@ -152,9 +245,6 @@ protected:
 
 	/** 检查一方是否全灭，并记录胜负 */
 	void CheckMatchEnd();
-
-	/** 判断单位是否为工程师（无攻击能力的支援步兵） */
-	static bool IsEngineer(const ACombatUnit* Unit);
 
 	/** 资源点颜色 / 基地颜色 */
 	static FLinearColor FactionColor(const FString& FactionId);
@@ -197,9 +287,12 @@ protected:
 	UPROPERTY()
 	TArray<TObjectPtr<ACombatUnit>> EnemyUnits;
 
-	/** 中立资源点 */
+	/** 地图矿脉 */
 	UPROPERTY()
 	TArray<TObjectPtr<AResourceNode>> ResourceNodes;
+
+	/** 双方采矿车状态；用裸指针做键避免 TMap 对弱指针键的哈希限制 */
+	TMap<ACombatUnit*, FHarvesterState> HarvesterStates;
 
 	/** 双方基地视觉 */
 	UPROPERTY()
@@ -210,6 +303,25 @@ protected:
 
 	/** 每阵营一个顺序生产队列 */
 	TMap<FString, TArray<FQueuedInfantryProduction>> ProductionQueues;
+
+	/** 通用生产队列 */
+	TMap<FString, TArray<FQueuedProduction>> GenericQueues;
+
+	/** 建筑记录 */
+	TArray<FBuildingRecord> Buildings;
+
+	/** 玩家建造列表缓存 */
+	TArray<FBuildOption> PlayerBuildOptions;
+	TArray<FBuildOption> PlayerBuildingOptions;
+
+	/** 等待放置的建筑 */
+	FString PendingBuildingCode;
+
+	/** 玩家电力 / 人口缓存 */
+	mutable int32 CachedPower = 0;
+	mutable int32 CachedPowerCapacity = 0;
+	mutable int32 CachedPopulation = 0;
+	mutable int32 CachedPopulationCap = 0;
 
 	/** 从 URL 解析出的对局配置 */
 	FString PlayerFaction = TEXT("CN");

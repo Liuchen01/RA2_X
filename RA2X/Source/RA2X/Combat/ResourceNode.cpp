@@ -1,4 +1,4 @@
-﻿#include "ResourceNode.h"
+#include "ResourceNode.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -35,6 +35,8 @@ void AResourceNode::BeginPlay()
 void AResourceNode::InitNode(EResourceKind InKind, const FVector& InLocation)
 {
 	Kind = InKind;
+	MaxAmount = Kind == EResourceKind::GemOre ? 5000 : (Kind == EResourceKind::OilField ? 3500 : 6500);
+	RemainingAmount = MaxAmount;
 	SetActorLocation(InLocation);
 	ApplyVisual();
 }
@@ -43,10 +45,28 @@ FString AResourceNode::GetDisplayName() const
 {
 	switch (Kind)
 	{
-	case EResourceKind::GemOre: return TEXT("宝石矿");
+	case EResourceKind::GemOre: return TEXT("宝石矿脉");
 	case EResourceKind::OilField: return TEXT("油田");
-	default: return TEXT("黄金矿");
+	default: return TEXT("黄金矿脉");
 	}
+}
+
+int32 AResourceNode::Harvest(int32 RequestedAmount)
+{
+	if (RequestedAmount <= 0 || RemainingAmount <= 0)
+	{
+		return 0;
+	}
+
+	const int32 Harvested = FMath::Min(RequestedAmount, RemainingAmount);
+	RemainingAmount -= Harvested;
+	ApplyVisual();
+	return Harvested;
+}
+
+float AResourceNode::GetRemainingFraction() const
+{
+	return MaxAmount > 0 ? FMath::Clamp(static_cast<float>(RemainingAmount) / MaxAmount, 0.0f, 1.0f) : 0.0f;
 }
 
 int32 AResourceNode::GetIncomePerSecond() const
@@ -57,17 +77,6 @@ int32 AResourceNode::GetIncomePerSecond() const
 	case EResourceKind::OilField: return 10;
 	default: return 15;
 	}
-}
-
-void AResourceNode::SetOwnerFaction(const FString& InFaction)
-{
-	OwnerFaction = InFaction;
-	ApplyVisual();
-}
-
-bool AResourceNode::IsOwnedBy(const FString& FactionId) const
-{
-	return !FactionId.IsEmpty() && OwnerFaction == FactionId;
 }
 
 FLinearColor AResourceNode::GetTypeColor() const
@@ -110,17 +119,13 @@ void AResourceNode::ApplyVisual()
 	if (Material)
 	{
 		FLinearColor Color = GetTypeColor();
-		if (OwnerFaction == TEXT("CN"))
+		if (RemainingAmount <= 0)
 		{
-			Color = FLinearColor(0.92f, 0.63f, 0.20f);
+			Color = FLinearColor(0.16f, 0.16f, 0.16f);
 		}
-		else if (OwnerFaction == TEXT("US"))
+		else
 		{
-			Color = FLinearColor(0.25f, 0.50f, 0.85f);
-		}
-		else if (OwnerFaction == TEXT("RU"))
-		{
-			Color = FLinearColor(0.85f, 0.22f, 0.20f);
+			Color *= FMath::Lerp(0.55f, 1.0f, GetRemainingFraction());
 		}
 
 		TArray<FMaterialParameterInfo> VectorParams;
@@ -132,6 +137,7 @@ void AResourceNode::ApplyVisual()
 		}
 	}
 
-	Mesh->SetRelativeScale3D(FVector(1.35f, 1.35f, 0.65f));
-	Mesh->SetRelativeLocation(FVector(0.0f, 0.0f, 32.5f));
+	const float Scale = RemainingAmount > 0 ? FMath::Lerp(0.75f, 1.35f, GetRemainingFraction()) : 0.45f;
+	Mesh->SetRelativeScale3D(FVector(Scale, Scale, Scale * 0.48f));
+	Mesh->SetRelativeLocation(FVector(0.0f, 0.0f, 50.0f * Scale * 0.48f));
 }

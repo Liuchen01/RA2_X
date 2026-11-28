@@ -1,4 +1,4 @@
-﻿#include "SMenuWidgets.h"
+#include "SMenuWidgets.h"
 #include "MenuAudio.h"
 
 #include "MenuStyle.h"
@@ -17,7 +17,7 @@
 namespace
 {
 	/** 键帽与标签片的公共描边画刷 */
-	const FSlateRoundedBoxBrush GKbdBrush(
+	const FSlateRoundedBoxBrush GKbdBrushWidgets(
 		FLinearColor(1.0f, 1.0f, 1.0f, 0.03f), 2.0f,
 		FLinearColor(1.0f, 1.0f, 1.0f, 0.14f), 1.0f);
 
@@ -856,7 +856,7 @@ namespace MenuUI
 		using namespace MenuStyle;
 
 		return SNew(SBorder)
-			.BorderImage(&GKbdBrush)
+			.BorderImage(&GKbdBrushWidgets)
 			.Padding(FMargin(6.0f, 2.0f, 6.0f, 2.0f))
 			[
 				SNew(STextBlock)

@@ -50,6 +50,22 @@ struct FUnitCombatStats
 	/** 体型在胶囊体里的 Z 偏移，让扁宽的坦克贴地而不是悬空 */
 	UPROPERTY()
 	float BodyZOffset = 0.0f;
+
+	/** 分类标记：玩法逻辑只读这些布尔值，不依赖 UI 层的枚举类型 */
+	UPROPERTY()
+	bool bIsInfantry = false;
+	UPROPERTY()
+	bool bIsVehicle = false;
+	UPROPERTY()
+	bool bIsAir = false;
+	UPROPERTY()
+	bool bIsBuilding = false;
+	UPROPERTY()
+	bool bIsDefense = false;
+	UPROPERTY()
+	bool bIsHarvester = false;
+	UPROPERTY()
+	bool bIsEngineer = false;
 };
 
 /**

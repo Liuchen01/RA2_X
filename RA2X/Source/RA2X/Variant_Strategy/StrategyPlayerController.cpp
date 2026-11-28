@@ -1,4 +1,4 @@
-﻿// Copyright Epic Games, Inc. All Rights Reserved.
+// Copyright Epic Games, Inc. All Rights Reserved.
 
 
 #include "StrategyPlayerController.h"
@@ -19,6 +19,8 @@
 #include "Engine/OverlapResult.h"
 #include "Combat/CombatUnit.h"
 #include "Combat/PrototypeGameMode.h"
+#include "Combat/ResourceNode.h"
+#include "Combat/CombatHUD.h"
 
 AStrategyPlayerController::AStrategyPlayerController()
 {
@@ -60,23 +62,11 @@ void AStrategyPlayerController::SetupInputComponent()
 			EnhancedInputComponent->BindAction(ZoomCameraAction, ETriggerEvent::Triggered, this, &AStrategyPlayerController::ZoomCamera);
 			EnhancedInputComponent->BindAction(ResetCameraAction, ETriggerEvent::Triggered, this, &AStrategyPlayerController::ResetCamera);
 
-			// Mouse Interaction
-			EnhancedInputComponent->BindAction(SelectHoldAction, ETriggerEvent::Started, this, &AStrategyPlayerController::SelectHoldStarted);
-			EnhancedInputComponent->BindAction(SelectHoldAction, ETriggerEvent::Triggered, this, &AStrategyPlayerController::SelectHoldTriggered);
-			EnhancedInputComponent->BindAction(SelectHoldAction, ETriggerEvent::Completed, this, &AStrategyPlayerController::SelectHoldCompleted);
-			EnhancedInputComponent->BindAction(SelectHoldAction, ETriggerEvent::Canceled, this, &AStrategyPlayerController::SelectHoldCompleted);
-
-			EnhancedInputComponent->BindAction(SelectClickAction, ETriggerEvent::Completed, this, &AStrategyPlayerController::SelectClick);
-
+			// 鼠标交互由 InputKey/PlayerTick 统一处理，避免模板蓝图里的
+			// “左键选择、右键移动”继续重复触发。
 			EnhancedInputComponent->BindAction(SelectionModifierAction, ETriggerEvent::Triggered, this, &AStrategyPlayerController::SelectionModifier);
 			EnhancedInputComponent->BindAction(SelectionModifierAction, ETriggerEvent::Completed, this, &AStrategyPlayerController::SelectionModifier);
 			EnhancedInputComponent->BindAction(SelectionModifierAction, ETriggerEvent::Canceled, this, &AStrategyPlayerController::SelectionModifier);
-
-			EnhancedInputComponent->BindAction(InteractHoldAction, ETriggerEvent::Started, this, &AStrategyPlayerController::InteractHoldStarted);
-			EnhancedInputComponent->BindAction(InteractHoldAction, ETriggerEvent::Triggered, this, &AStrategyPlayerController::InteractHoldTriggered);
-
-			EnhancedInputComponent->BindAction(InteractClickAction, ETriggerEvent::Started, this, &AStrategyPlayerController::InteractClickStarted);
-			EnhancedInputComponent->BindAction(InteractClickAction, ETriggerEvent::Completed, this, &AStrategyPlayerController::InteractClickCompleted);
 
 			// Touch Interaction
 			EnhancedInputComponent->BindAction(TouchPrimaryHoldAction, ETriggerEvent::Started, this, &AStrategyPlayerController::TouchPrimaryHoldStarted);
@@ -110,6 +100,13 @@ void AStrategyPlayerController::OnPossess(APawn* InPawn)
 
 bool AStrategyPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
+	// 鼠标操作由本控制器统一接管：左键拖框选择、左键点击下令；
+	// 不再让模板里的右键移动/攻击输入继续生效。
+	if (Params.Key == EKeys::LeftMouseButton || Params.Key == EKeys::RightMouseButton)
+	{
+		return HandleMouseButton(Params);
+	}
+
 	if (Params.Event == IE_Pressed)
 	{
 		APrototypeGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<APrototypeGameMode>() : nullptr;
@@ -148,6 +145,219 @@ bool AStrategyPlayerController::InputKey(const FInputKeyEventArgs& Params)
 	}
 
 	return Super::InputKey(Params);
+}
+
+void AStrategyPlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+
+	if (!bLeftMouseDown || bLeftMouseConsumedByHUD)
+	{
+		return;
+	}
+
+	float MouseX = 0.0f;
+	float MouseY = 0.0f;
+	if (!GetMousePosition(MouseX, MouseY))
+	{
+		return;
+	}
+
+	LeftMouseCurrentPosition = FVector2D(MouseX, MouseY);
+
+	if (!bLeftMouseSelecting
+		&& FVector2D::Distance(LeftMousePressPosition, LeftMouseCurrentPosition) >= SelectionDragThreshold)
+	{
+		bLeftMouseSelecting = true;
+		StartingSelectionPosition = LeftMousePressPosition;
+	}
+
+	if (bLeftMouseSelecting && StrategyHUD)
+	{
+		// 框选不进入右侧指挥栏。
+		const ACombatHUD* CombatHUD = Cast<ACombatHUD>(StrategyHUD);
+		const float SelectionRight = CombatHUD ? CombatHUD->GetMapViewportRight() : FLT_MAX;
+		if (LeftMousePressPosition.X >= SelectionRight)
+		{
+			bLeftMouseSelecting = false;
+			return;
+		}
+
+		const FVector2D ClampedCurrent(
+			FMath::Min(LeftMouseCurrentPosition.X, SelectionRight - 1.0f),
+			LeftMouseCurrentPosition.Y);
+		StrategyHUD->DragSelectUpdate(StartingSelectionPosition,
+			ClampedCurrent - StartingSelectionPosition, ClampedCurrent, true);
+	}
+}
+
+bool AStrategyPlayerController::HandleMouseButton(const FInputKeyEventArgs& Params)
+{
+	// 右键不再移动/攻击；建筑放置模式下用于取消。
+	if (Params.Key == EKeys::RightMouseButton)
+	{
+		if (Params.Event == IE_Pressed)
+		{
+			if (APrototypeGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<APrototypeGameMode>() : nullptr)
+			{
+				GameMode->CancelBuildingPlacement();
+			}
+		}
+		return true;
+	}
+
+	if (Params.Key != EKeys::LeftMouseButton)
+	{
+		return false;
+	}
+
+	float MouseX = 0.0f;
+	float MouseY = 0.0f;
+	if (!GetMousePosition(MouseX, MouseY))
+	{
+		return true;
+	}
+
+	const FVector2D MousePosition(MouseX, MouseY);
+	AHUD* HUD = GetHUD();
+	const bool bOverHUD = HUD && HUD->GetHitBoxAtCoordinates(MousePosition, true) != nullptr;
+
+	if (Params.Event == IE_Pressed)
+	{
+		// 按钮或右侧空白侧栏先消费按下，避免把点击落成地图命令。
+		if (bOverHUD)
+		{
+			HUD->UpdateAndDispatchHitBoxClickEvents(MousePosition, IE_Pressed);
+			bLeftMouseConsumedByHUD = true;
+			bLeftMouseDown = false;
+			bLeftMouseSelecting = false;
+			return true;
+		}
+
+		bLeftMouseDown = true;
+		bLeftMouseConsumedByHUD = false;
+		bLeftMouseSelecting = false;
+		LeftMousePressPosition = MousePosition;
+		LeftMouseCurrentPosition = MousePosition;
+		StartingSelectionPosition = MousePosition;
+		return true;
+	}
+
+	if (Params.Event == IE_Released)
+	{
+		// 按下发生在 HUD 上：只转发释放，不产生地图命令。
+		if (bLeftMouseConsumedByHUD)
+		{
+			if (HUD)
+			{
+				HUD->UpdateAndDispatchHitBoxClickEvents(MousePosition, IE_Released);
+			}
+			bLeftMouseConsumedByHUD = false;
+			bLeftMouseDown = false;
+			bLeftMouseSelecting = false;
+			return true;
+		}
+
+		if (!bLeftMouseDown)
+		{
+			return true;
+		}
+
+		bLeftMouseDown = false;
+		LeftMouseCurrentPosition = MousePosition;
+
+		// 松开瞬间也判断一次拖动距离，避免快速拖框落在两帧之间被当成单击。
+		if (!bLeftMouseSelecting
+			&& FVector2D::Distance(LeftMousePressPosition, MousePosition) >= SelectionDragThreshold)
+		{
+			bLeftMouseSelecting = true;
+			StartingSelectionPosition = LeftMousePressPosition;
+		}
+
+		if (bLeftMouseSelecting)
+		{
+			FinishLeftMouseSelection(MousePosition);
+		}
+		else if (!bOverHUD)
+		{
+			IssueLeftClickCommand();
+		}
+
+		bLeftMouseSelecting = false;
+		bLeftMouseConsumedByHUD = false;
+
+		if (StrategyHUD)
+		{
+			StrategyHUD->DragSelectUpdate(FVector2D::ZeroVector, FVector2D::ZeroVector,
+				FVector2D::ZeroVector, false);
+		}
+		return true;
+	}
+
+	// 按住/重复事件继续由状态机消费。
+	return true;
+}
+
+bool AStrategyPlayerController::FinishLeftMouseSelection(const FVector2D& CurrentPosition)
+{
+	if (!StrategyHUD)
+	{
+		return false;
+	}
+
+	const ACombatHUD* CombatHUD = Cast<ACombatHUD>(StrategyHUD);
+	const float SelectionRight = CombatHUD ? CombatHUD->GetMapViewportRight() : FLT_MAX;
+	if (StartingSelectionPosition.X >= SelectionRight)
+	{
+		return false;
+	}
+
+	const FVector2D ClampedCurrent(
+		FMath::Min(CurrentPosition.X, SelectionRight - 1.0f), CurrentPosition.Y);
+	TArray<AStrategyUnit*> BoxedUnits;
+	StrategyHUD->GetActorsInSelectionRectangle(StartingSelectionPosition, ClampedCurrent, BoxedUnits, true);
+	DragSelectUnits(BoxedUnits);
+	return true;
+}
+
+void AStrategyPlayerController::IssueLeftClickCommand()
+{
+	// 建筑放置模式：左键地图直接落位，不移动当前选中的部队。
+	if (APrototypeGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<APrototypeGameMode>() : nullptr)
+	{
+		if (GameMode->IsPlacingBuilding())
+		{
+			FVector Location;
+			if (GetLocationUnderCursor(Location))
+			{
+				GameMode->TryPlacePendingBuilding(Location);
+			}
+			return;
+		}
+	}
+
+	// 有选中单位：左键点敌人攻击，点矿产采集，点地图移动。
+	if (ControlledUnits.Num() > 0 && GetLocationUnderCursor(CachedInteraction))
+	{
+		if (TryIssueAttackCommand())
+		{
+			return;
+		}
+
+		if (TryIssueHarvestCommand())
+		{
+			return;
+		}
+
+		DoMoveUnitsCommand();
+		return;
+	}
+
+	// 没有选中单位时，左键单击只做单选。
+	if (GetLocationUnderCursor(CachedSelection))
+	{
+		DoSelectionCommand();
+	}
 }
 
 void AStrategyPlayerController::DragSelectUnits(const TArray<AStrategyUnit*>& Units)
@@ -273,11 +483,7 @@ void AStrategyPlayerController::SelectHoldCompleted(const FInputActionValue& Val
 
 void AStrategyPlayerController::SelectClick(const FInputActionValue& Value)
 {
-
-	if (GetLocationUnderCursor(CachedSelection))
-	{
-		DoSelectionCommand();
-	}
+	// 鼠标输入由 InputKey/PlayerTick 接管；保留此函数仅为兼容模板蓝图绑定。
 }
 
 void AStrategyPlayerController::SelectionModifier(const FInputActionValue& Value)
@@ -310,32 +516,7 @@ void AStrategyPlayerController::InteractClickStarted(const FInputActionValue& Va
 
 void AStrategyPlayerController::InteractClickCompleted(const FInputActionValue& Value)
 {
-
-	// do we have any units in the control list and a valid interaction location under the cursor?
-	if (ControlledUnits.Num() > 0 && GetLocationUnderCursor(CachedInteraction))
-	{
-		// is double tap select all active?
-		if (bDoubleTapActive)
-		{
-			// release double tap select all
-			bDoubleTapActive = false;
-
-		}
-		else
-		{
-
-			// 先看右键落点附近有没有敌方单位：有就下攻击指令，
-			// 没有才按原来的逻辑移动（点空地 / 点自己人都是移动）
-			if (TryIssueAttackCommand())
-			{
-				return;
-			}
-
-			// move the selected units to the target location
-			DoMoveUnitsCommand();
-
-		}
-	}
+	// 鼠标输入由 InputKey/PlayerTick 接管；保留此函数仅为兼容模板蓝图绑定。
 }
 
 void AStrategyPlayerController::TouchPrimaryHoldStarted(const FInputActionValue& Value)
@@ -694,7 +875,7 @@ bool AStrategyPlayerController::TryIssueAttackCommand()
 		return false;
 	}
 
-	// 目标必须和至少一个选中单位敌对，否则这次右键不是攻击
+	// 目标必须和至少一个选中单位敌对，否则这次左键不是攻击
 	bool bAnyEnemy = false;
 	for (const AStrategyUnit* SelectedUnit : ControlledUnits)
 	{
@@ -757,6 +938,49 @@ bool AStrategyPlayerController::TryIssueAttackCommand()
 	return bIssued;
 }
 
+bool AStrategyPlayerController::TryIssueHarvestCommand()
+{
+	if (ControlledUnits.Num() == 0)
+	{
+		return false;
+	}
+
+	FHitResult Hit;
+	if (!GetHitResultUnderCursorByChannel(SelectionTraceChannel, true, Hit))
+	{
+		return false;
+	}
+
+	AResourceNode* Node = Cast<AResourceNode>(Hit.GetActor());
+	if (!Node || Node->IsDepleted())
+	{
+		return false;
+	}
+
+	APrototypeGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<APrototypeGameMode>() : nullptr;
+	if (!GameMode)
+	{
+		return false;
+	}
+
+	bool bIssued = false;
+	for (AStrategyUnit* SelectedUnit : ControlledUnits)
+	{
+		ACombatUnit* Unit = Cast<ACombatUnit>(SelectedUnit);
+		if (APrototypeGameMode::IsMiningVehicle(Unit))
+		{
+			GameMode->CommandHarvest(Unit, Node);
+			bIssued = true;
+		}
+	}
+
+	if (bIssued)
+	{
+		BP_CursorFeedback(Node->GetActorLocation(), true);
+	}
+	return bIssued;
+}
+
 void AStrategyPlayerController::DoMoveUnitsCommand()
 {
 
@@ -792,6 +1016,12 @@ void AStrategyPlayerController::DoMoveUnitsCommand()
 
 			// stop the unit
 			CurrentUnit->StopMoving();
+
+			// 手动移动采矿车时，取消自动采矿循环。
+			if (APrototypeGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<APrototypeGameMode>() : nullptr)
+			{
+				GameMode->ClearHarvestOrder(Cast<ACombatUnit>(CurrentUnit));
+			}
 
 			// move the lead unit to the goal, all other units to random navigable points around it
 			FVector MoveGoal = CurrentMoveGoal;

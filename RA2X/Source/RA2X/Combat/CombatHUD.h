@@ -22,14 +22,23 @@ public:
 	virtual void BeginPlay() override;
 	virtual void DrawHUD() override;
 
+	/** 左侧地图区域的右边界；右侧指挥栏从这里开始。 */
+	float GetMapViewportRight() const;
+
 protected:
 	virtual void NotifyHitBoxClick(FName BoxName) override;
 
 	void DrawHealthBar(ACombatUnit* Unit);
 	void DrawForceCounter(int32 FriendlyAlive, int32 EnemyAlive);
 	void DrawSelectionBox();
+	void DrawSidebarBackground();
+	float GetSidebarWidth() const;
+	float GetSidebarLeft() const;
 	void DrawMatchup(const APrototypeGameMode* GameMode);
 	void DrawEconomyPanel(const APrototypeGameMode* GameMode);
+	void DrawBuildCategory(const APrototypeGameMode* GameMode, const TCHAR* Title,
+		const TArray<FBuildOption>& Options, float& InOutY, float X, float Width,
+		const TCHAR* HitBoxPrefix, int32 HotkeyBase);
 	void DrawResourceNodes();
 	void DrawSelectionInfo();
 	void DrawTopBarControls();

@@ -1,4 +1,4 @@
-﻿#include "PrototypeGameMode.h"
+#include "PrototypeGameMode.h"
 
 #include "CombatHUD.h"
 #include "CombatMapData.h"
@@ -143,24 +143,38 @@ int32 APrototypeGameMode::GetFactionGold(const FString& FactionId) const
 int32 APrototypeGameMode::GetFactionIncome(const FString& FactionId) const
 {
 	int32 Income = 0;
-	for (const TObjectPtr<AResourceNode>& NodePtr : ResourceNodes)
+	for (const TPair<ACombatUnit*, FHarvesterState>& Pair : HarvesterStates)
 	{
-		const AResourceNode* Node = NodePtr.Get();
-		if (IsValid(Node) && Node->IsOwnedBy(FactionId))
+		const ACombatUnit* Unit = Pair.Key;
+		if (!IsValid(Unit) || Unit->IsDead() || Unit->GetFactionId() != FactionId || !Pair.Value.Target.IsValid())
 		{
-			Income += Node->GetIncomePerSecond();
+			continue;
 		}
+		Income += Pair.Value.Target->GetIncomePerSecond();
 	}
 	return Income;
 }
 
-int32 APrototypeGameMode::GetOwnedResourceCount(const FString& FactionId) const
+int32 APrototypeGameMode::GetRemainingResourceNodeCount() const
 {
 	int32 Count = 0;
 	for (const TObjectPtr<AResourceNode>& NodePtr : ResourceNodes)
 	{
-		const AResourceNode* Node = NodePtr.Get();
-		if (IsValid(Node) && Node->IsOwnedBy(FactionId))
+		if (IsValid(NodePtr.Get()) && !NodePtr->IsDepleted())
+		{
+			++Count;
+		}
+	}
+	return Count;
+}
+
+int32 APrototypeGameMode::GetMiningVehicleCount(const FString& FactionId) const
+{
+	int32 Count = 0;
+	const TArray<TObjectPtr<ACombatUnit>>& Units = FactionId == PlayerFaction ? PlayerUnits : EnemyUnits;
+	for (const TObjectPtr<ACombatUnit>& UnitPtr : Units)
+	{
+		if (IsValid(UnitPtr.Get()) && !UnitPtr->IsDead() && IsMiningVehicle(UnitPtr.Get()))
 		{
 			++Count;
 		}
@@ -189,6 +203,110 @@ int32 APrototypeGameMode::GetInfantryCost(const FString& FactionId, int32 Tier) 
 			return Entry.Cost;
 		}
 	}
+	return 0;
+}
+
+
+int32 APrototypeGameMode::GetAssetCost(const FString& AssetCode)
+{
+	for (const FAssetEntry& Entry : MenuData::GetAssets())
+	{
+		if (Entry.Code == AssetCode)
+		{
+			return Entry.Cost == INDEX_NONE ? 0 : Entry.Cost;
+		}
+	}
+	return 0;
+}
+
+int32 APrototypeGameMode::GetAssetHp(const FString& AssetCode)
+{
+	for (const FAssetEntry& Entry : MenuData::GetAssets())
+	{
+		if (Entry.Code == AssetCode)
+		{
+			return Entry.Hp == INDEX_NONE ? 0 : Entry.Hp;
+		}
+	}
+	return 0;
+}
+
+FString APrototypeGameMode::GetAssetName(const FString& AssetCode)
+{
+	for (const FAssetEntry& Entry : MenuData::GetAssets())
+	{
+		if (Entry.Code == AssetCode)
+		{
+			return Entry.Name;
+		}
+	}
+	return AssetCode;
+}
+
+FString APrototypeGameMode::GetAssetRole(const FString& AssetCode)
+{
+	for (const FAssetEntry& Entry : MenuData::GetAssets())
+	{
+		if (Entry.Code == AssetCode)
+		{
+			return Entry.Role;
+		}
+	}
+	return FString();
+}
+
+FString APrototypeGameMode::GetRequiredBuildingFor(const FString& AssetCode)
+{
+	if (AssetCode.EndsWith(TEXT("_INF_001")) || AssetCode.EndsWith(TEXT("_INF_002"))
+		|| AssetCode.EndsWith(TEXT("_INF_003")))
+	{
+		return TEXT("_BLD_001");
+	}
+	if (AssetCode.EndsWith(TEXT("_VEH_001")) || AssetCode.EndsWith(TEXT("_VEH_002"))
+		|| AssetCode.EndsWith(TEXT("_VEH_003")) || AssetCode.EndsWith(TEXT("_VEH_004")))
+	{
+		return TEXT("_BLD_002");
+	}
+	if (AssetCode.EndsWith(TEXT("_AIR_001")) || AssetCode.EndsWith(TEXT("_AIR_002"))
+		|| AssetCode.EndsWith(TEXT("_AIR_003")) || AssetCode.EndsWith(TEXT("_AIR_004")))
+	{
+		return TEXT("_BLD_003");
+	}
+	if (AssetCode == TEXT("GEN_VEH_001"))
+	{
+		return TEXT("GEN_BLD_002");
+	}
+	return FString();
+}
+
+int32 APrototypeGameMode::GetBuildingPowerOutput(const FString& AssetCode)
+{
+	if (AssetCode == TEXT("GEN_BLD_005")) return 100;
+	if (AssetCode == TEXT("GEN_BLD_006")) return 300;
+	if (AssetCode == TEXT("GEN_BLD_001")) return 50;
+	return 0;
+}
+
+int32 APrototypeGameMode::GetBuildingPowerUse(const FString& AssetCode)
+{
+	if (AssetCode.EndsWith(TEXT("_BLD_001"))) return 20;
+	if (AssetCode.EndsWith(TEXT("_BLD_002"))) return 50;
+	if (AssetCode.EndsWith(TEXT("_BLD_003"))) return 40;
+	if (AssetCode.EndsWith(TEXT("_BLD_004"))) return 30;
+	if (AssetCode == TEXT("GEN_BLD_002")) return 30;
+	if (AssetCode.EndsWith(TEXT("_DEF_002"))) return 25;
+	return 0;
+}
+
+int32 APrototypeGameMode::GetUnitPopulation(const FString& AssetCode)
+{
+	if (AssetCode.EndsWith(TEXT("_INF_001")) || AssetCode.EndsWith(TEXT("_INF_002"))) return 1;
+	if (AssetCode.EndsWith(TEXT("_INF_003"))) return 2;
+	if (AssetCode.EndsWith(TEXT("_VEH_001")) || AssetCode.EndsWith(TEXT("_VEH_002"))
+		|| AssetCode.EndsWith(TEXT("_VEH_003")) || AssetCode.EndsWith(TEXT("_VEH_004"))) return 3;
+	if (AssetCode.EndsWith(TEXT("_AIR_001")) || AssetCode.EndsWith(TEXT("_AIR_002"))
+		|| AssetCode.EndsWith(TEXT("_AIR_003")) || AssetCode.EndsWith(TEXT("_AIR_004"))) return 4;
+	if (AssetCode == TEXT("GEN_VEH_001")) return 2;
 	return 0;
 }
 
@@ -275,8 +393,378 @@ void APrototypeGameMode::TryTrainPlayerInfantry(int32 Tier)
 		: TEXT("训练失败");
 }
 
+void APrototypeGameMode::RebuildBuildOptions()
+{
+	PlayerBuildOptions.Reset();
+	PlayerBuildingOptions.Reset();
+
+	const TArray<FAssetEntry>& Assets = MenuData::GetAssets();
+	for (const FAssetEntry& Entry : Assets)
+	{
+		const bool bFactionAsset = Entry.FactionId == PlayerFaction;
+		const bool bGenericVehicle = Entry.Code == TEXT("GEN_VEH_001");
+		if (!bFactionAsset && !bGenericVehicle)
+		{
+			continue;
+		}
+
+		const FString Required = GetRequiredBuildingFor(Entry.Code);
+		if (!Required.IsEmpty() && !HasCompletedBuilding(PlayerFaction, Required)
+			&& !HasBuildingRole(PlayerFaction, Required))
+		{
+			continue;
+		}
+
+		FBuildOption Option;
+		Option.AssetCode = Entry.Code;
+		Option.Name = Entry.Name;
+		Option.Cost = Entry.Cost == INDEX_NONE ? 0 : Entry.Cost;
+		Option.RequiredBuilding = Required;
+
+		if (Entry.Cat == EAssetCat::Infantry)
+		{
+			Option.BuildSeconds = 1.0f + (Entry.Code.EndsWith(TEXT("_003")) ? 4.0f : (Entry.Code.EndsWith(TEXT("_002")) ? 1.0f : 0.0f));
+			PlayerBuildOptions.Add(Option);
+		}
+		else if (Entry.Cat == EAssetCat::Vehicle || Entry.Cat == EAssetCat::Air)
+		{
+			Option.BuildSeconds = Entry.Cat == EAssetCat::Air ? 8.0f : 4.0f;
+			PlayerBuildOptions.Add(Option);
+		}
+		else if (Entry.Cat == EAssetCat::Building || Entry.Cat == EAssetCat::Defense)
+		{
+			Option.BuildSeconds = Entry.Cat == EAssetCat::Defense ? 5.0f : 7.0f;
+			PlayerBuildingOptions.Add(Option);
+		}
+	}
+}
+
+bool APrototypeGameMode::HasCompletedBuilding(const FString& FactionId, const FString& AssetCode) const
+{
+	if (AssetCode.IsEmpty())
+	{
+		return true;
+	}
+
+	const bool bRoleQuery = AssetCode.StartsWith(TEXT("_"));
+	for (const FBuildingRecord& Record : Buildings)
+	{
+		const ACombatUnit* Building = Record.Actor.Get();
+		if (!Record.bComplete || !IsValid(Building) || Building->IsDead() || Building->GetFactionId() != FactionId)
+		{
+			continue;
+		}
+		if (bRoleQuery ? Record.AssetCode.EndsWith(AssetCode) : Record.AssetCode == AssetCode)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool APrototypeGameMode::HasBuildingRole(const FString& FactionId, const FString& RoleKeyword) const
+{
+	for (const FBuildingRecord& Record : Buildings)
+	{
+		const ACombatUnit* Building = Record.Actor.Get();
+		if (Record.bComplete && IsValid(Building) && !Building->IsDead()
+			&& Building->GetFactionId() == FactionId
+			&& (Record.AssetCode == RoleKeyword || Record.AssetCode.EndsWith(RoleKeyword)))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+int32 APrototypeGameMode::GetPlayerPowerCapacity() const
+{
+	int32 Capacity = 0;
+	for (const FBuildingRecord& Record : Buildings)
+	{
+		const ACombatUnit* Building = Record.Actor.Get();
+		if (Record.bComplete && IsValid(Building) && !Building->IsDead()
+			&& Building->GetFactionId() == PlayerFaction)
+		{
+			Capacity += GetBuildingPowerOutput(Record.AssetCode);
+		}
+	}
+	return Capacity;
+}
+
+int32 APrototypeGameMode::GetPlayerPower() const
+{
+	int32 Used = 0;
+	for (const FBuildingRecord& Record : Buildings)
+	{
+		const ACombatUnit* Building = Record.Actor.Get();
+		if (Record.bComplete && IsValid(Building) && !Building->IsDead()
+			&& Building->GetFactionId() == PlayerFaction)
+		{
+			Used += GetBuildingPowerUse(Record.AssetCode);
+		}
+	}
+	return FMath::Max(0, GetPlayerPowerCapacity() - Used);
+}
+
+int32 APrototypeGameMode::GetPlayerPopulationCap() const
+{
+	return 100;
+}
+
+int32 APrototypeGameMode::GetPlayerPopulation() const
+{
+	int32 Pop = 0;
+	for (const TObjectPtr<ACombatUnit>& UnitPtr : PlayerUnits)
+	{
+		const ACombatUnit* Unit = UnitPtr.Get();
+		if (IsValid(Unit) && !Unit->IsDead())
+		{
+			Pop += GetUnitPopulation(Unit->GetAssetCode());
+		}
+	}
+	return Pop;
+}
+
+bool APrototypeGameMode::TryTrainUnit(const FString& FactionId, const FString& AssetCode)
+{
+	const FUnitCombatStats* Stats = UnitCombatStats::Find(AssetCode);
+	if (!Stats || Stats->bIsBuilding || Stats->bIsDefense)
+	{
+		return false;
+	}
+
+	const int32 Cost = GetAssetCost(AssetCode);
+	int32* Gold = FactionGold.Find(FactionId);
+	if (!Gold || Cost <= 0 || *Gold < Cost)
+	{
+		return false;
+	}
+
+	const FString Required = GetRequiredBuildingFor(AssetCode);
+	if (!Required.IsEmpty() && !HasCompletedBuilding(FactionId, Required)
+		&& !HasBuildingRole(FactionId, Required))
+	{
+		return false;
+	}
+
+	TArray<FQueuedProduction>& Queue = GenericQueues.FindOrAdd(FactionId);
+	if (Queue.Num() >= 8)
+	{
+		return false;
+	}
+
+	if (GetUnitPopulation(AssetCode) > 0)
+	{
+		const int32 Cap = GetPlayerPopulationCap();
+		int32 Current = 0;
+		const TArray<TObjectPtr<ACombatUnit>>& Units = FactionId == PlayerFaction ? PlayerUnits : EnemyUnits;
+		for (const TObjectPtr<ACombatUnit>& UnitPtr : Units)
+		{
+			if (IsValid(UnitPtr.Get()) && !UnitPtr->IsDead())
+			{
+				Current += GetUnitPopulation(UnitPtr->GetAssetCode());
+			}
+		}
+		for (const FQueuedProduction& Q : Queue)
+		{
+			Current += GetUnitPopulation(Q.AssetCode);
+		}
+		if (Current + GetUnitPopulation(AssetCode) > Cap)
+		{
+			return false;
+		}
+	}
+
+	*Gold -= Cost;
+
+	FQueuedProduction Task;
+	Task.AssetCode = AssetCode;
+	Task.TotalSeconds = Stats->bIsAir ? 8.0f : (Stats->bIsVehicle ? 4.0f : 2.0f);
+	Task.RemainingSeconds = Task.TotalSeconds;
+	Queue.Add(Task);
+
+	UE_LOG(LogTemp, Log, TEXT("[生产] %s 入队 %s，%.1fs，花费 %d，余额 %d"),
+		*FactionId, *AssetCode, Task.TotalSeconds, Cost, *Gold);
+	return true;
+}
+
+bool APrototypeGameMode::TryBuildPlayerAsset(const FString& AssetCode)
+{
+	const FAssetEntry* Found = MenuData::GetAssets().FindByPredicate([&AssetCode](const FAssetEntry& E)
+	{
+		return E.Code == AssetCode;
+	});
+	if (!Found)
+	{
+		LastPlayerTrainMessage = TEXT("未知资产");
+		return false;
+	}
+
+	const int32 Cost = Found->Cost == INDEX_NONE ? 0 : Found->Cost;
+	if (GetFactionGold(PlayerFaction) < Cost)
+	{
+		LastPlayerTrainMessage = FString::Printf(TEXT("资金不足：需要 %d"), Cost);
+		return false;
+	}
+
+	const bool bBuilding = Found->Cat == EAssetCat::Building || Found->Cat == EAssetCat::Defense;
+	if (bBuilding)
+	{
+		PendingBuildingCode = AssetCode;
+		LastPlayerTrainMessage = FString::Printf(TEXT("选择位置放置 %s"), *Found->Name);
+		return true;
+	}
+
+	const bool bOk = TryTrainUnit(PlayerFaction, AssetCode);
+	LastPlayerTrainMessage = bOk
+		? FString::Printf(TEXT("入队 %s · -%d"), *Found->Name, Cost)
+		: TEXT("生产失败：建筑未解锁 / 队列已满");
+	bLastPlayerTrainSucceeded = bOk;
+	return bOk;
+}
+
+bool APrototypeGameMode::TryPlacePendingBuilding(const FVector& Location)
+{
+	if (PendingBuildingCode.IsEmpty())
+	{
+		return false;
+	}
+
+	const FAssetEntry* Found = MenuData::GetAssets().FindByPredicate([this](const FAssetEntry& E)
+	{
+		return E.Code == PendingBuildingCode;
+	});
+	if (!Found)
+	{
+		PendingBuildingCode.Reset();
+		return false;
+	}
+
+	const int32 Cost = Found->Cost == INDEX_NONE ? 0 : Found->Cost;
+	if (GetFactionGold(PlayerFaction) < Cost)
+	{
+		LastPlayerTrainMessage = TEXT("资金不足，取消放置");
+		PendingBuildingCode.Reset();
+		return false;
+	}
+
+	const FCombatMapInfo& Map = CombatMapData::GetMap(MapId);
+	const float DistToBase = FVector::Dist2D(Location, Map.PlayerBase);
+	if (DistToBase > 1600.0f)
+	{
+		LastPlayerTrainMessage = TEXT("必须建在基地附近");
+		return true;
+	}
+
+	const float Grid = 220.0f;
+	const FVector SnapLocation(
+		FMath::RoundToFloat(Location.X / Grid) * Grid,
+		FMath::RoundToFloat(Location.Y / Grid) * Grid,
+		0.0f);
+
+	ACombatUnit* Building = SpawnUnit(PendingBuildingCode, PlayerFaction, SnapLocation, FRotator::ZeroRotator);
+	if (!Building)
+	{
+		return true;
+	}
+
+	FactionGold.FindOrAdd(PlayerFaction) -= Cost;
+	FBuildingRecord Record;
+	Record.Actor = Building;
+	Record.AssetCode = PendingBuildingCode;
+	Record.bComplete = false;
+	Buildings.Add(Record);
+	PlayerUnits.Add(Building);
+
+	LastPlayerTrainMessage = FString::Printf(TEXT("建造中：%s · -%d"), *Found->Name, Cost);
+	bLastPlayerTrainSucceeded = true;
+	PendingBuildingCode.Reset();
+	RebuildBuildOptions();
+	return true;
+}
+
+void APrototypeGameMode::CancelBuildingPlacement()
+{
+	PendingBuildingCode.Reset();
+}
+
+void APrototypeGameMode::UpdateBuildings(float DeltaSeconds)
+{
+	for (FBuildingRecord& Record : Buildings)
+	{
+		ACombatUnit* Building = Record.Actor.Get();
+		if (!Record.bComplete && IsValid(Building) && !Building->IsDead())
+		{
+			Record.bComplete = true;
+			Building->SetAutoAttackEnabled(true);
+			UE_LOG(LogTemp, Log, TEXT("[建造] %s 完成"), *Record.AssetCode);
+			RebuildBuildOptions();
+		}
+	}
+
+	// 工程师维修：靠近受损建筑时每秒恢复 40 HP。
+	for (const TObjectPtr<ACombatUnit>& UnitPtr : PlayerUnits)
+	{
+		ACombatUnit* Engineer = UnitPtr.Get();
+		if (!IsValid(Engineer) || Engineer->IsDead() || !Engineer->IsEngineer())
+		{
+			continue;
+		}
+		for (FBuildingRecord& Record : Buildings)
+		{
+			ACombatUnit* Building = Record.Actor.Get();
+			if (!IsValid(Building) || Building->IsDead() || Building->GetFactionId() != PlayerFaction)
+			{
+				continue;
+			}
+			if (FVector::Dist2D(Engineer->GetActorLocation(), Building->GetActorLocation()) < 260.0f)
+			{
+				Building->Repair(FMath::CeilToInt(40.0f * DeltaSeconds));
+			}
+		}
+	}
+}
+
 void APrototypeGameMode::UpdateProduction(float DeltaSeconds)
 {
+	// 通用队列：步兵 / 载具 / 空军 / 矿车
+	for (TPair<FString, TArray<FQueuedProduction>>& Pair : GenericQueues)
+	{
+		TArray<FQueuedProduction>& Queue = Pair.Value;
+		if (Queue.Num() == 0)
+		{
+			continue;
+		}
+
+		FQueuedProduction& Head = Queue[0];
+		Head.RemainingSeconds -= DeltaSeconds;
+		if (Head.RemainingSeconds > 0.0f)
+		{
+			continue;
+		}
+
+		const FString AssetCode = Head.AssetCode;
+		Queue.RemoveAt(0);
+
+		const FCombatMapInfo& Map = CombatMapData::GetMap(MapId);
+		const bool bPlayer = Pair.Key == PlayerFaction;
+		const FVector Base = bPlayer ? Map.PlayerSpawnCenter : Map.EnemySpawnCenter;
+		const FRotator Facing(0.0f, bPlayer ? 90.0f : -90.0f, 0.0f);
+
+		if (ACombatUnit* Unit = SpawnUnit(AssetCode, Pair.Key,
+			Base + FVector(FMath::FRandRange(-180.0f, 180.0f), FMath::FRandRange(-180.0f, 180.0f), 0.0f), Facing))
+		{
+			(bPlayer ? PlayerUnits : EnemyUnits).Add(Unit);
+			if (Unit->IsHarvester())
+			{
+				HarvesterStates.Add(Unit, FHarvesterState());
+			}
+		}
+
+		UE_LOG(LogTemp, Log, TEXT("[生产] %s 完成 %s，剩余队列 %d"), *Pair.Key, *AssetCode, Queue.Num());
+	}
+
 	for (TPair<FString, TArray<FQueuedInfantryProduction>>& Pair : ProductionQueues)
 	{
 		TArray<FQueuedInfantryProduction>& Queue = Pair.Value;
@@ -345,185 +833,221 @@ void APrototypeGameMode::AutoSelectPlayerUnits()
 
 	PC->SetPlayerFaction(PlayerFaction);
 
-	TArray<AStrategyUnit*> Selection;
-	for (ACombatUnit* Unit : PlayerUnits)
-	{
-		if (IsValid(Unit) && !Unit->IsDead())
-		{
-			Selection.Add(Unit);
-		}
-	}
-
-	PC->DragSelectUnits(Selection);
+	// 红警式开局不替玩家预选部队：玩家自己左键拖框选兵。
+	PC->DragSelectUnits(TArray<AStrategyUnit*>());
 }
 
-void APrototypeGameMode::UpdateResourceCapture()
+void APrototypeGameMode::UpdateHarvesting(float DeltaSeconds)
 {
-	// 一次结算只允许每个阵营占领一个资源点，避免同一工程师在同一帧“占满全图”。
-	bool bPlayerCapturedThisTick = false;
-	bool bEnemyCapturedThisTick = false;
-
-	for (const TObjectPtr<AResourceNode>& NodePtr : ResourceNodes)
-	{
-		AResourceNode* Node = NodePtr.Get();
-		if (!IsValid(Node))
-		{
-			continue;
-		}
-
-		const FVector NodeLocation = Node->GetActorLocation();
-		ACombatUnit* PlayerEngineer = nullptr;
-		ACombatUnit* EnemyEngineer = nullptr;
-		float PlayerDist = TNumericLimits<float>::Max();
-		float EnemyDist = TNumericLimits<float>::Max();
-
-		for (const TObjectPtr<ACombatUnit>& UnitPtr : PlayerUnits)
-		{
-			ACombatUnit* Unit = UnitPtr.Get();
-			if (IsValid(Unit) && !Unit->IsDead() && IsEngineer(Unit))
-			{
-				const float Dist = FVector::Dist2D(Unit->GetActorLocation(), NodeLocation);
-				if (Dist < PlayerDist)
-				{
-					PlayerDist = Dist;
-					PlayerEngineer = Unit;
-				}
-			}
-		}
-
-		for (const TObjectPtr<ACombatUnit>& UnitPtr : EnemyUnits)
-		{
-			ACombatUnit* Unit = UnitPtr.Get();
-			if (IsValid(Unit) && !Unit->IsDead() && IsEngineer(Unit))
-			{
-				const float Dist = FVector::Dist2D(Unit->GetActorLocation(), NodeLocation);
-				if (Dist < EnemyDist)
-				{
-					EnemyDist = Dist;
-					EnemyEngineer = Unit;
-				}
-			}
-		}
-
-		const bool bPlayerNear = PlayerEngineer && PlayerDist < 260.0f;
-		const bool bEnemyNear = EnemyEngineer && EnemyDist < 260.0f;
-
-		// 双方工程师同时贴点：争夺中，保持原归属，避免来回刷屏。
-		if (bPlayerNear && bEnemyNear)
-		{
-			continue;
-		}
-
-		if (bPlayerNear && !bPlayerCapturedThisTick && !Node->IsOwnedBy(PlayerFaction))
-		{
-			Node->SetOwnerFaction(PlayerFaction);
-			bPlayerCapturedThisTick = true;
-			UE_LOG(LogTemp, Log, TEXT("[经济] %s 占领 %s，+%d/秒"),
-				*PlayerFaction, *Node->GetDisplayName(), Node->GetIncomePerSecond());
-		}
-		else if (bEnemyNear && !bEnemyCapturedThisTick && !Node->IsOwnedBy(EnemyFaction))
-		{
-			Node->SetOwnerFaction(EnemyFaction);
-			bEnemyCapturedThisTick = true;
-			UE_LOG(LogTemp, Log, TEXT("[经济] %s 占领 %s，+%d/秒"),
-				*EnemyFaction, *Node->GetDisplayName(), Node->GetIncomePerSecond());
-		}
-	}
-}
-
-void APrototypeGameMode::TickEconomy()
-{
-	UpdateResourceCapture();
-
-	for (const TPair<FString, int32>& Pair : FactionGold)
-	{
-		int32& Gold = FactionGold.FindChecked(Pair.Key);
-		Gold += GetFactionIncome(Pair.Key);
-	}
-
+	// 每台矿车独立循环：去矿脉 → 装矿 → 回己方基地卸货 → 再去矿脉。
 	for (const TObjectPtr<ACombatUnit>& UnitPtr : PlayerUnits)
 	{
 		ACombatUnit* Unit = UnitPtr.Get();
-		if (!IsValid(Unit) || Unit->IsDead() || !IsEngineer(Unit))
+		if (!IsValid(Unit) || Unit->IsDead() || !IsMiningVehicle(Unit))
 		{
 			continue;
 		}
 
-		AResourceNode* Target = nullptr;
-		float Best = TNumericLimits<float>::Max();
-		for (const TObjectPtr<AResourceNode>& NodePtr : ResourceNodes)
+		FHarvesterState& State = HarvesterStates.FindOrAdd(Unit);
+		if (!State.bAutoHarvest)
 		{
-			AResourceNode* Node = NodePtr.Get();
-			if (!IsValid(Node) || Node->IsOwnedBy(PlayerFaction))
-			{
-				continue;
-			}
-			const float Dist = FVector::DistSquared2D(Unit->GetActorLocation(), Node->GetActorLocation());
-			if (Dist < Best)
-			{
-				Best = Dist;
-				Target = Node;
-			}
+			continue;
+		}
+		AResourceNode* Target = State.Target.Get();
+		if (!IsValid(Target) || Target->IsDepleted())
+		{
+			Target = FindNearestResourceNode(Unit->GetActorLocation());
+			State.Target = Target;
 		}
 
-		if (Target && FVector::Dist2D(Unit->GetActorLocation(), Target->GetActorLocation()) > 260.0f)
+		const FCombatMapInfo& Map = CombatMapData::GetMap(MapId);
+		const FVector BaseLocation = Map.PlayerBase;
+		const float CargoFull = 600.0f;
+		const bool bNearBase = FVector::Dist2D(Unit->GetActorLocation(), BaseLocation) < 320.0f;
+
+		if (State.Cargo >= CargoFull && bNearBase)
 		{
-			Unit->MoveToLocation(Target->GetActorLocation() + FVector(-150.0f, 0.0f, 0.0f), 80.0f);
+			FactionGold.FindOrAdd(PlayerFaction) += State.Cargo;
+			UE_LOG(LogTemp, Log, TEXT("[采矿] %s 卸货 %d，余额 %d"),
+				*PlayerFaction, State.Cargo, GetFactionGold(PlayerFaction));
+			State.Cargo = 0;
+			State.ExtractionAccumulator = 0.0f;
+			State.Target = FindNearestResourceNode(BaseLocation);
+			continue;
 		}
-		break;
+
+		if (State.Cargo >= CargoFull)
+		{
+			if (FVector::Dist2D(Unit->GetActorLocation(), BaseLocation) > 120.0f)
+			{
+				Unit->MoveToLocation(BaseLocation, 100.0f);
+			}
+			continue;
+		}
+
+		if (!Target)
+		{
+			continue;
+		}
+
+		if (FVector::Dist2D(Unit->GetActorLocation(), Target->GetActorLocation()) > 220.0f)
+		{
+			Unit->MoveToLocation(Target->GetActorLocation(), 100.0f);
+			continue;
+		}
+
+		Unit->StopMoving();
+		State.ExtractionAccumulator += DeltaSeconds * Target->GetIncomePerSecond();
+		const int32 Amount = FMath::FloorToInt(State.ExtractionAccumulator);
+		if (Amount > 0)
+		{
+			State.ExtractionAccumulator -= Amount;
+			State.Cargo += Target->Harvest(Amount);
+		}
 	}
+
+	// 敌方矿车走同一套规则，但卸到敌方基地。
+	for (const TObjectPtr<ACombatUnit>& UnitPtr : EnemyUnits)
+	{
+		ACombatUnit* Unit = UnitPtr.Get();
+		if (!IsValid(Unit) || Unit->IsDead() || !IsMiningVehicle(Unit))
+		{
+			continue;
+		}
+
+		FHarvesterState& State = HarvesterStates.FindOrAdd(Unit);
+		if (!State.bAutoHarvest)
+		{
+			continue;
+		}
+		AResourceNode* Target = State.Target.Get();
+		if (!IsValid(Target) || Target->IsDepleted())
+		{
+			Target = FindNearestResourceNode(Unit->GetActorLocation());
+			State.Target = Target;
+		}
+
+		const FCombatMapInfo& Map = CombatMapData::GetMap(MapId);
+		const FVector BaseLocation = Map.EnemyBase;
+		const float CargoFull = 600.0f;
+		const bool bNearBase = FVector::Dist2D(Unit->GetActorLocation(), BaseLocation) < 320.0f;
+
+		if (State.Cargo >= CargoFull && bNearBase)
+		{
+			FactionGold.FindOrAdd(EnemyFaction) += State.Cargo;
+			State.Cargo = 0;
+			State.ExtractionAccumulator = 0.0f;
+			State.Target = FindNearestResourceNode(BaseLocation);
+			continue;
+		}
+
+		if (State.Cargo >= CargoFull)
+		{
+			if (FVector::Dist2D(Unit->GetActorLocation(), BaseLocation) > 120.0f)
+			{
+				Unit->MoveToLocation(BaseLocation, 100.0f);
+			}
+			continue;
+		}
+
+		if (!Target)
+		{
+			continue;
+		}
+
+		if (FVector::Dist2D(Unit->GetActorLocation(), Target->GetActorLocation()) > 220.0f)
+		{
+			Unit->MoveToLocation(Target->GetActorLocation(), 100.0f);
+			continue;
+		}
+
+		Unit->StopMoving();
+		State.ExtractionAccumulator += DeltaSeconds * Target->GetIncomePerSecond();
+		const int32 Amount = FMath::FloorToInt(State.ExtractionAccumulator);
+		if (Amount > 0)
+		{
+			State.ExtractionAccumulator -= Amount;
+			State.Cargo += Target->Harvest(Amount);
+		}
+	}
+}
+
+AResourceNode* APrototypeGameMode::FindNearestResourceNode(const FVector& Location) const
+{
+	AResourceNode* BestNode = nullptr;
+	float BestDistSq = TNumericLimits<float>::Max();
+	for (const TObjectPtr<AResourceNode>& NodePtr : ResourceNodes)
+	{
+		AResourceNode* Node = NodePtr.Get();
+		if (!IsValid(Node) || Node->IsDepleted())
+		{
+			continue;
+		}
+		const float DistSq = FVector::DistSquared2D(Location, Node->GetActorLocation());
+		if (DistSq < BestDistSq)
+		{
+			BestDistSq = DistSq;
+			BestNode = Node;
+		}
+	}
+	return BestNode;
+}
+
+void APrototypeGameMode::CommandHarvest(ACombatUnit* Unit, AResourceNode* Node)
+{
+	if (!IsValid(Unit) || !IsValid(Node) || Node->IsDepleted() || !IsMiningVehicle(Unit))
+	{
+		return;
+	}
+
+	FHarvesterState& State = HarvesterStates.FindOrAdd(Unit);
+	State.Target = Node;
+	State.bAutoHarvest = true;
+	State.ExtractionAccumulator = 0.0f;
+	Unit->MoveToLocation(Node->GetActorLocation(), 100.0f);
+}
+
+void APrototypeGameMode::ClearHarvestOrder(ACombatUnit* Unit)
+{
+	if (FHarvesterState* State = HarvesterStates.Find(Unit))
+	{
+		State->bAutoHarvest = false;
+		State->Target.Reset();
+	}
+}
+
+bool APrototypeGameMode::IsMiningVehicle(const ACombatUnit* Unit)
+{
+	return IsValid(Unit) && Unit->GetAssetCode() == TEXT("GEN_VEH_001");
 }
 
 void APrototypeGameMode::UpdateEnemyEconomy()
 {
-	ACombatUnit* Engineer = nullptr;
-	for (const TObjectPtr<ACombatUnit>& UnitPtr : EnemyUnits)
-	{
-		if (IsValid(UnitPtr.Get()) && !UnitPtr->IsDead() && IsEngineer(UnitPtr.Get()))
-		{
-			Engineer = UnitPtr.Get();
-			break;
-		}
-	}
-
-	if (Engineer)
-	{
-		AResourceNode* Target = nullptr;
-		float Best = TNumericLimits<float>::Max();
-		for (const TObjectPtr<AResourceNode>& NodePtr : ResourceNodes)
-		{
-			AResourceNode* Node = NodePtr.Get();
-			if (!IsValid(Node) || Node->IsOwnedBy(EnemyFaction))
-			{
-				continue;
-			}
-			const float Dist = FVector::DistSquared2D(Engineer->GetActorLocation(), Node->GetActorLocation());
-			if (Dist < Best)
-			{
-				Best = Dist;
-				Target = Node;
-			}
-		}
-
-		if (Target)
-		{
-			Engineer->MoveToLocation(Target->GetActorLocation() + FVector(0.0f, 150.0f, 0.0f), 80.0f);
-		}
-	}
-
 	const double Now = GetWorld()->GetTimeSeconds();
-	const bool bHasCapacity = EnemyUnits.Num() + GetFactionQueueCount(EnemyFaction) < 12;
-	if (bHasCapacity && Now >= NextEnemyProductionTime
-		&& GetFactionGold(EnemyFaction) >= GetInfantryCost(EnemyFaction, 0))
+	if (Now < NextEnemyProductionTime)
 	{
-		NextEnemyProductionTime = Now + 1.0;
-		TryTrainInfantry(EnemyFaction, 0);
+		return;
 	}
-}
+	NextEnemyProductionTime = Now + 1.0;
 
-bool APrototypeGameMode::IsEngineer(const ACombatUnit* Unit)
-{
-	return IsValid(Unit) && Unit->GetAssetCode().EndsWith(TEXT("_INF_002"));
+	if (GetMiningVehicleCount(EnemyFaction) == 0)
+	{
+		TryTrainUnit(EnemyFaction, TEXT("GEN_VEH_001"));
+		return;
+	}
+
+	const FString Prefix = EnemyFaction == TEXT("US") ? TEXT("US") : (EnemyFaction == TEXT("RU") ? TEXT("RU") : TEXT("CN"));
+	if (HasCompletedBuilding(EnemyFaction, FString::Printf(TEXT("%s_BLD_002"), *Prefix))
+		&& GetFactionGold(EnemyFaction) >= GetAssetCost(FString::Printf(TEXT("%s_VEH_001"), *Prefix)))
+	{
+		TryTrainUnit(EnemyFaction, FString::Printf(TEXT("%s_VEH_001"), *Prefix));
+		return;
+	}
+	if (HasCompletedBuilding(EnemyFaction, FString::Printf(TEXT("%s_BLD_001"), *Prefix))
+		&& GetFactionGold(EnemyFaction) >= GetAssetCost(FString::Printf(TEXT("%s_INF_001"), *Prefix)))
+	{
+		TryTrainUnit(EnemyFaction, FString::Printf(TEXT("%s_INF_001"), *Prefix));
+	}
 }
 
 FLinearColor APrototypeGameMode::FactionColor(const FString& FactionId)
@@ -675,13 +1199,10 @@ void APrototypeGameMode::Tick(float DeltaSeconds)
 	}
 
 	UpdateProduction(DeltaSeconds);
+	UpdateHarvesting(DeltaSeconds);
+	UpdateBuildings(DeltaSeconds);
 
 	const double Now = GetWorld()->GetTimeSeconds();
-	if (Now >= NextEconomyTickTime)
-	{
-		NextEconomyTickTime = Now + 1.0;
-		TickEconomy();
-	}
 
 	if (Now >= NextAiThinkTime)
 	{
@@ -1033,6 +1554,7 @@ void APrototypeGameMode::SpawnArmies()
 {
 	PlayerUnits.Reset();
 	EnemyUnits.Reset();
+	HarvesterStates.Reset();
 
 	const FCombatMapInfo& Map = CombatMapData::GetMap(MapId);
 
@@ -1055,10 +1577,64 @@ void APrototypeGameMode::SpawnArmies()
 		}
 	}
 
+	// 每方一台通用采矿车，开局就在基地旁，玩家可左键点矿脉派它去采矿。
+	for (const bool bPlayer : { true, false })
+	{
+		const FVector Base = bPlayer ? Map.PlayerBase : Map.EnemyBase;
+		const FString& Faction = bPlayer ? PlayerFaction : EnemyFaction;
+		if (ACombatUnit* Harvester = SpawnUnit(TEXT("GEN_VEH_001"), Faction,
+			Base + FVector(220.0f, 0.0f, 0.0f), FRotator(0.0f, bPlayer ? 90.0f : -90.0f, 0.0f)))
+		{
+			(bPlayer ? PlayerUnits : EnemyUnits).Add(Harvester);
+			HarvesterStates.Add(Harvester, FHarvesterState());
+		}
+	}
+
+	// 开局基地：兵营 + 战车工厂 + 机场 + 发电厂 + 精炼厂。双方对称。
+	for (const bool bPlayer : { true, false })
+	{
+		const FVector Base = bPlayer ? Map.PlayerBase : Map.EnemyBase;
+		const FString& Faction = bPlayer ? PlayerFaction : EnemyFaction;
+		const TCHAR* FactionCode = bPlayer
+			? (PlayerFaction == TEXT("US") ? TEXT("US") : (PlayerFaction == TEXT("RU") ? TEXT("RU") : TEXT("CN")))
+			: (EnemyFaction == TEXT("US") ? TEXT("US") : (EnemyFaction == TEXT("RU") ? TEXT("RU") : TEXT("CN")));
+
+		const FString Codes[] = {
+			FString::Printf(TEXT("%s_BLD_001"), FactionCode),
+			FString::Printf(TEXT("%s_BLD_002"), FactionCode),
+			FString::Printf(TEXT("%s_BLD_003"), FactionCode),
+			TEXT("GEN_BLD_005"),
+			TEXT("GEN_BLD_002")
+		};
+
+		const FVector Offsets[] = {
+			FVector(-260.0f, -180.0f, 0.0f),
+			FVector(-260.0f, 180.0f, 0.0f),
+			FVector(-520.0f, 0.0f, 0.0f),
+			FVector(120.0f, -300.0f, 0.0f),
+			FVector(320.0f, 0.0f, 0.0f)
+		};
+
+		for (int32 Index = 0; Index < UE_ARRAY_COUNT(Codes); ++Index)
+		{
+			if (ACombatUnit* Building = SpawnUnit(Codes[Index], Faction, Base + Offsets[Index], FRotator::ZeroRotator))
+			{
+				(bPlayer ? PlayerUnits : EnemyUnits).Add(Building);
+				FBuildingRecord Record;
+				Record.Actor = Building;
+				Record.AssetCode = Codes[Index];
+				Record.bComplete = true;
+				Buildings.Add(Record);
+			}
+		}
+	}
+
+	RebuildBuildOptions();
+
 	// AI 先向集结点收拢，避免开局就全部追着最近目标跑。
 	EnemyAttackTime = GetWorld()->GetTimeSeconds() + 12.0;
 
-	UE_LOG(LogTemp, Log, TEXT("[经济] 编队：%s 2×基础步兵+1×工程师 / %s 同编制"),
+	UE_LOG(LogTemp, Log, TEXT("[经济] 编队：%s 2×基础步兵+1×工程师+1×采矿车+5座建筑 / %s 同编制"),
 		*PlayerFaction, *EnemyFaction);
 }
 
@@ -1193,8 +1769,8 @@ void APrototypeGameMode::RunCommandSelfTest()
 		const bool bConfigOk = MenuData::IsRealFaction(PlayerFaction)
 			&& MenuData::IsRealFaction(EnemyFaction)
 			&& PlayerFaction != EnemyFaction;
-		const bool bCountOk = PlayerUnits.Num() == 3 && EnemyUnits.Num() == 3;
-		const bool bResourcesOk = ResourceNodes.Num() == 3;
+		const bool bCountOk = PlayerUnits.Num() == 4 && EnemyUnits.Num() == 4;
+		const bool bResourcesOk = ResourceNodes.Num() >= 8;
 		const bool bMapOk = CombatMapData::GetMaps().Num() >= 2
 			&& CombatMapData::GetMap(MapId).Id == MapId;
 		UE_LOG(LogTemp, Log, TEXT("[自检] 配置/编队/资源：%s vs %s，我方 %d / 敌方 %d，资源点 %d → %s"),
@@ -1262,7 +1838,7 @@ void APrototypeGameMode::RunCommandSelfTest()
 		ACombatUnit* Engineer = nullptr;
 		for (const TObjectPtr<ACombatUnit>& UnitPtr : PlayerUnits)
 		{
-			if (IsValid(UnitPtr.Get()) && IsEngineer(UnitPtr.Get()))
+			if (IsValid(UnitPtr.Get()) && UnitPtr->GetAssetCode().EndsWith(TEXT("_INF_002")))
 			{
 				Engineer = UnitPtr.Get();
 				break;
@@ -1293,19 +1869,17 @@ void APrototypeGameMode::RunCommandSelfTest()
 			Before, After, Cost, GetFactionQueueCount(PlayerFaction), bCostOk ? TEXT("通过") : TEXT("失败"));
 	}
 
-	// ---- 用例 6：资源点归属与收入 ----
+	// ---- 用例 6：矿脉可采空 ----
 	{
 		if (ResourceNodes.Num() > 0)
 		{
 			AResourceNode* Node = ResourceNodes[0].Get();
-			const FString PreviousOwner = Node->GetOwnerFaction();
-			Node->SetOwnerFaction(PlayerFaction);
-			const bool bIncomeOk = Node->IsOwnedBy(PlayerFaction)
-				&& GetFactionIncome(PlayerFaction) >= Node->GetIncomePerSecond();
-			UE_LOG(LogTemp, Log, TEXT("[自检] 用例6 资源收入：%s 归属=%s，+%d/秒 → %s"),
-				*Node->GetDisplayName(), *Node->GetOwnerFaction(), Node->GetIncomePerSecond(),
-				bIncomeOk ? TEXT("通过") : TEXT("失败"));
-			Node->SetOwnerFaction(PreviousOwner);
+			const int32 Before = Node->GetRemainingAmount();
+			const int32 Harvested = Node->Harvest(100);
+			const bool bHarvestOk = Harvested == 100 && Node->GetRemainingAmount() == Before - 100;
+			UE_LOG(LogTemp, Log, TEXT("[自检] 用例6 采矿：%s 剩余 %d → %d，采出 %d → %s"),
+				*Node->GetDisplayName(), Before, Node->GetRemainingAmount(), Harvested,
+				bHarvestOk ? TEXT("通过") : TEXT("失败"));
 		}
 	}
 

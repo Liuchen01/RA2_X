@@ -80,6 +80,25 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Combat")
 	bool IsDead() const { return bDead; }
 
+	/** 玩法分类 */
+	bool IsInfantry() const { return Stats.bIsInfantry; }
+	bool IsVehicle() const { return Stats.bIsVehicle; }
+	bool IsAir() const { return Stats.bIsAir; }
+	bool IsBuilding() const { return Stats.bIsBuilding; }
+	bool IsDefense() const { return Stats.bIsDefense; }
+	bool IsHarvester() const { return Stats.bIsHarvester; }
+	bool IsEngineer() const { return Stats.bIsEngineer; }
+	bool CanMove() const { return Stats.MoveSpeed > 0.0f; }
+
+	/** 建筑/防御的自动索敌开关 */
+	void SetAutoAttackEnabled(bool bEnabled) { bAutoAttackEnabled = bEnabled; }
+
+	/** 维修建筑：恢复 HP，返回实际恢复量 */
+	int32 Repair(int32 Amount);
+
+	/** 直接设置归属阵营（存档恢复 / 中立设施接管用） */
+	void SetFactionId(const FString& InFactionId);
+
 	/** 覆盖：扣血、死亡 */
 	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent,
 		class AController* EventInstigator, AActor* DamageCauser) override;
@@ -161,4 +180,13 @@ protected:
 
 	/** 死亡收缩时长 */
 	static constexpr float DeathDuration = 0.35f;
+
+	/** 防御塔/建筑自动索敌 */
+	bool bAutoAttackEnabled = true;
+
+	/** 自动索敌间隔 */
+	float AutoAcquireCooldown = 0.0f;
+
+	/** 在射程内寻找最近敌人 */
+	ACombatUnit* FindNearestEnemy(float MaxRange) const;
 };

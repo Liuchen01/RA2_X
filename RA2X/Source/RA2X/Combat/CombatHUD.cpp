@@ -1,4 +1,4 @@
-﻿#include "CombatHUD.h"
+#include "CombatHUD.h"
 
 #include "CombatUnit.h"
 #include "Engine/Canvas.h"
@@ -32,6 +32,7 @@ void ACombatHUD::DrawHUD()
 	HitBoxHits.Reset();
 
 	// 本类完全接管绘制，跳过会创建模板 UMG 的 AStrategyHUD::DrawHUD。
+	DrawSidebarBackground();
 	DrawSelectionBox();
 
 	UWorld* World = GetWorld();
@@ -84,21 +85,70 @@ void ACombatHUD::DrawHUD()
 	DrawTopBarControls();
 	DrawPauseOverlay();
 	DrawMatchResult();
+
+	// 侧栏空白也吃掉点击，防止点面板边缘时把单位派到地图外。
+	AddHitBox(FVector2D(GetSidebarLeft(), 0.0f),
+		FVector2D(GetSidebarWidth(), Canvas->SizeY), FName("SidebarBlock"), true, 45);
 }
 
-void ACombatHUD::DrawSelectionBox()
+float ACombatHUD::GetMapViewportRight() const
 {
-	if (!bDrawBox)
+	return GetSidebarLeft();
+}
+
+float ACombatHUD::GetSidebarWidth() const
+{
+	return Canvas ? FMath::Clamp(Canvas->SizeX * 0.22f, 320.0f, 420.0f) : 360.0f;
+}
+
+float ACombatHUD::GetSidebarLeft() const
+{
+	return Canvas ? Canvas->SizeX - GetSidebarWidth() : 0.0f;
+}
+
+void ACombatHUD::DrawSidebarBackground()
+{
+	if (!Canvas)
 	{
 		return;
 	}
 
-	DrawRect(SelectionBoxColor, BoxStart.X, BoxStart.Y, BoxSize.X, BoxSize.Y);
+	const float SidebarLeft = GetSidebarLeft();
+	const float SidebarWidth = GetSidebarWidth();
+	DrawRect(FLinearColor(0.025f, 0.032f, 0.040f, 0.96f), SidebarLeft, 0.0f, SidebarWidth, Canvas->SizeY);
+	DrawRect(FLinearColor(0.91f, 0.64f, 0.24f, 0.70f), SidebarLeft, 0.0f, 2.0f, Canvas->SizeY);
+
+	// 面板内部轻量分隔线，模拟红警侧栏分区，不引入贴图。
+	for (float Y = 150.0f; Y < Canvas->SizeY - 90.0f; Y += 76.0f)
+	{
+		DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.035f), SidebarLeft + 14.0f, Y, SidebarWidth - 28.0f, 1.0f);
+	}
+}
+
+void ACombatHUD::DrawSelectionBox()
+{
+	if (!bDrawBox || !Canvas || BoxStart.X >= GetSidebarLeft())
+	{
+		return;
+	}
+
+	const float DrawWidth = FMath::Min(BoxSize.X, GetSidebarLeft() - BoxStart.X);
+	DrawRect(SelectionBoxColor, BoxStart.X, BoxStart.Y, DrawWidth, BoxSize.Y);
 
 	if (AStrategyPlayerController* StrategyPC = Cast<AStrategyPlayerController>(PlayerOwner))
 	{
 		TArray<AStrategyUnit*> BoxedUnits;
 		GetActorsInSelectionRectangle(BoxStart, BoxCurrentPosition, BoxedUnits, true);
+
+		// 侧栏覆盖区域不参与框选。
+		const float SidebarLeft = GetSidebarLeft();
+		BoxedUnits.RemoveAll([this, SidebarLeft](const AStrategyUnit* Unit)
+		{
+			FVector2D ScreenPos;
+			return !Unit || !PlayerOwner
+				|| !PlayerOwner->ProjectWorldLocationToScreen(Unit->GetActorLocation(), ScreenPos, true)
+				|| ScreenPos.X >= SidebarLeft;
+		});
 		StrategyPC->DragSelectUnits(BoxedUnits);
 	}
 }
@@ -154,8 +204,9 @@ void ACombatHUD::DrawForceCounter(int32 FriendlyAlive, int32 EnemyAlive)
 
 	const FString Text = FString::Printf(TEXT("剩余:  我方 %d  /  敌方 %d"), FriendlyAlive, EnemyAlive);
 	const float TextWidth = static_cast<float>(Text.Len()) * 9.0f;
+	const float MapWidth = GetSidebarLeft();
 	DrawText(Text, FLinearColor(0.96f, 0.94f, 0.89f),
-		(Canvas->SizeX - TextWidth) * 0.5f, 24.0f, nullptr, 1.6f);
+		(MapWidth - TextWidth) * 0.5f, 20.0f, nullptr, 1.5f);
 }
 
 void ACombatHUD::DrawMatchup(const APrototypeGameMode* GameMode)
@@ -165,15 +216,15 @@ void ACombatHUD::DrawMatchup(const APrototypeGameMode* GameMode)
 		return;
 	}
 
-	const FString Text = FString::Printf(TEXT("%s 基础步兵  vs  %s 基础步兵"),
-		*GameMode->GetPlayerFaction(), *GameMode->GetEnemyFaction());
-
+	// 地图左上角只保留对局信息；建造/经济/设置全部移入右侧指挥栏。
+	const FString Text = FString::Printf(TEXT("%s  vs  %s   ·   %s"),
+		*GameMode->GetPlayerFaction(), *GameMode->GetEnemyFaction(), *GameMode->GetMapName());
 	DrawText(Text, FLinearColor(0.91f, 0.64f, 0.24f),
-		24.0f, 22.0f, nullptr, 1.15f);
+		24.0f, 52.0f, nullptr, 1.15f);
 
-	DrawText(TEXT("左键选择 · 右键移动/攻击 · Esc 返回菜单"),
-		FLinearColor(0.49f, 0.47f, 0.41f),
-		24.0f, Canvas->SizeY - 34.0f, nullptr, 1.0f);
+	DrawText(TEXT("左键拖框选择 · 左键点地图移动 · 左键点敌人攻击 · 左键点矿脉采矿"),
+		FLinearColor(0.62f, 0.60f, 0.55f),
+		24.0f, Canvas->SizeY - 30.0f, nullptr, 0.95f);
 }
 
 void ACombatHUD::DrawEconomyPanel(const APrototypeGameMode* GameMode)
@@ -183,55 +234,75 @@ void ACombatHUD::DrawEconomyPanel(const APrototypeGameMode* GameMode)
 		return;
 	}
 
+	const float SidebarLeft = GetSidebarLeft();
+	const float SidebarWidth = GetSidebarWidth();
+	const float Pad = 18.0f;
+	const float ContentX = SidebarLeft + Pad;
+	const float ContentW = SidebarWidth - Pad * 2.0f;
+
 	const int32 Gold = GameMode->GetFactionGold(GameMode->GetPlayerFaction());
 	const int32 Income = GameMode->GetFactionIncome(GameMode->GetPlayerFaction());
-	const int32 Owned = GameMode->GetOwnedResourceCount(GameMode->GetPlayerFaction());
+	const int32 NodesLeft = GameMode->GetRemainingResourceNodeCount();
+	const int32 Miners = GameMode->GetMiningVehicleCount(GameMode->GetPlayerFaction());
 
-	DrawText(FString::Printf(TEXT("%s   黄金 %d   +%d/秒   资源点 %d/3"),
-		*GameMode->GetMapName(), Gold, Income, Owned),
-		FLinearColor(0.96f, 0.94f, 0.89f), 24.0f, 50.0f, nullptr, 1.2f);
+	// ---- 经济头 ----
+	DrawText(TEXT("经济 / ECONOMY"), FLinearColor(0.91f, 0.64f, 0.24f),
+		ContentX, 18.0f, nullptr, 1.15f);
+	DrawText(FString::Printf(TEXT("资金  %d"), Gold),
+		FLinearColor(0.98f, 0.91f, 0.70f), ContentX, 48.0f, nullptr, 1.8f);
+	DrawText(FString::Printf(TEXT("采矿 %d/秒   矿车 %d   矿脉 %d"), Income, Miners, NodesLeft),
+		FLinearColor(0.72f, 0.70f, 0.64f), ContentX, 82.0f, nullptr, 0.95f);
 
-	// 三个可点击生产按钮；键盘 1/2/3 仍保留。
-	const float ButtonY = 76.0f;
-	const float ButtonH = 34.0f;
-	const float ButtonW = 166.0f;
+	// ---- 建造栏 ----
+	DrawText(TEXT("建造 / BUILD"), FLinearColor(0.91f, 0.64f, 0.24f),
+		ContentX, 126.0f, nullptr, 1.1f);
+
+	const float ButtonX = ContentX;
+	const float ButtonW = ContentW;
+	const float ButtonH = 56.0f;
+	const float ButtonGap = 8.0f;
+	const float ButtonTop = 154.0f;
 	const int32 Costs[] = {
 		GameMode->GetInfantryCost(GameMode->GetPlayerFaction(), 0),
 		GameMode->GetInfantryCost(GameMode->GetPlayerFaction(), 1),
 		GameMode->GetInfantryCost(GameMode->GetPlayerFaction(), 2)
 	};
-	const TCHAR* Labels[] = { TEXT("[1] 基础步兵"), TEXT("[2] 工程师"), TEXT("[3] 特种兵") };
+	const TCHAR* Labels[] = { TEXT("基础步兵"), TEXT("工程师"), TEXT("特种兵") };
+	const TCHAR* Hotkeys[] = { TEXT("1"), TEXT("2"), TEXT("3") };
 	const float Durations[] = { 1.0f, 2.0f, 5.0f };
 
 	for (int32 Tier = 0; Tier < 3; ++Tier)
 	{
-		const float X = 24.0f + Tier * (ButtonW + 8.0f);
+		const float ButtonY = ButtonTop + Tier * (ButtonH + ButtonGap);
 		const bool bAffordable = Gold >= Costs[Tier];
-		const FLinearColor Fill = bAffordable
-			? FLinearColor(0.91f, 0.64f, 0.24f, 0.14f)
-			: FLinearColor(0.20f, 0.19f, 0.17f, 0.18f);
-		DrawRect(Fill, X, ButtonY, ButtonW, ButtonH);
-		DrawRect(FLinearColor(0.91f, 0.64f, 0.24f, bAffordable ? 0.48f : 0.16f),
-			X, ButtonY + ButtonH - 1.0f, ButtonW, 1.0f);
-		DrawText(FString::Printf(TEXT("%s  %d金 / %.0fs"), Labels[Tier], Costs[Tier], Durations[Tier]),
-			bAffordable ? FLinearColor(0.95f, 0.90f, 0.78f) : FLinearColor(0.52f, 0.49f, 0.43f),
-			X + 10.0f, ButtonY + 9.0f, nullptr, 0.92f);
-		AddHitBox(FVector2D(X, ButtonY), FVector2D(ButtonW, ButtonH),
-			FName(*FString::Printf(TEXT("Train%d"), Tier)), true, 50);
+		DrawRect(bAffordable ? FLinearColor(0.91f, 0.64f, 0.24f, 0.16f)
+			: FLinearColor(0.18f, 0.18f, 0.17f, 0.42f),
+			ButtonX, ButtonY, ButtonW, ButtonH);
+		DrawRect(FLinearColor(0.91f, 0.64f, 0.24f, bAffordable ? 0.65f : 0.16f),
+			ButtonX, ButtonY + ButtonH - 2.0f, ButtonW, 2.0f);
+		DrawRect(FLinearColor(0.91f, 0.64f, 0.24f, 0.20f), ButtonX, ButtonY, 30.0f, ButtonH);
+		DrawText(Hotkeys[Tier], FLinearColor(0.96f, 0.92f, 0.78f),
+			ButtonX + 10.0f, ButtonY + 18.0f, nullptr, 1.1f);
+		DrawText(Labels[Tier], FLinearColor(0.96f, 0.93f, 0.84f),
+			ButtonX + 42.0f, ButtonY + 10.0f, nullptr, 1.0f);
+		DrawText(FString::Printf(TEXT("%d 金   %.0f 秒"), Costs[Tier], Durations[Tier]),
+			bAffordable ? FLinearColor(0.70f, 0.67f, 0.58f) : FLinearColor(0.45f, 0.43f, 0.39f),
+			ButtonX + 42.0f, ButtonY + 32.0f, nullptr, 0.82f);
+		AddHitBox(FVector2D(ButtonX, ButtonY), FVector2D(ButtonW, ButtonH),
+			FName(*FString::Printf(TEXT("Train%d"), Tier)), true, 70);
 	}
 
+	float StatusY = ButtonTop + 3.0f * (ButtonH + ButtonGap) + 4.0f;
 	const int32 QueueCount = GameMode->GetFactionQueueCount(GameMode->GetPlayerFaction());
 	if (QueueCount > 0)
 	{
 		const int32 QueueTier = GameMode->GetFactionQueueTier(GameMode->GetPlayerFaction());
 		const float Remaining = GameMode->GetFactionQueueRemaining(GameMode->GetPlayerFaction());
 		DrawText(FString::Printf(TEXT("生产中：%s  %.1fs  队列 %d"),
-			*GameMode->GetInfantryCode(GameMode->GetPlayerFaction(), QueueTier), Remaining, QueueCount),
-			FLinearColor(0.91f, 0.64f, 0.24f), 24.0f, 136.0f, nullptr, 1.05f);
+			Labels[FMath::Clamp(QueueTier, 0, 2)], Remaining, QueueCount),
+			FLinearColor(0.91f, 0.64f, 0.24f), ContentX, StatusY, nullptr, 0.9f);
+		StatusY += 24.0f;
 	}
-
-	DrawText(TEXT("工程师靠近资源点自动占领；黄金矿 +15/秒，宝石矿 +25/秒，油田 +10/秒"),
-		FLinearColor(0.49f, 0.47f, 0.41f), 24.0f, 116.0f, nullptr, 0.95f);
 
 	if (!GameMode->GetLastPlayerTrainMessage().IsEmpty())
 	{
@@ -239,7 +310,7 @@ void ACombatHUD::DrawEconomyPanel(const APrototypeGameMode* GameMode)
 			GameMode->DidLastPlayerTrainSucceed()
 				? FLinearColor(0.35f, 0.88f, 0.42f)
 				: FLinearColor(0.90f, 0.32f, 0.26f),
-			24.0f, 158.0f, nullptr, 1.05f);
+			ContentX, StatusY, nullptr, 0.88f);
 	}
 }
 
@@ -262,13 +333,16 @@ void ACombatHUD::DrawSelectionInfo()
 		return;
 	}
 
-	const float PanelW = 300.0f;
+	const float SidebarLeft = GetSidebarLeft();
+	const float SidebarWidth = GetSidebarWidth();
+	const float X = SidebarLeft + 18.0f;
+	const float PanelW = SidebarWidth - 36.0f;
 	const float PanelH = 32.0f + FMath::Min(Selected.Num(), 4) * 24.0f;
-	const float X = Canvas->SizeX - PanelW - 24.0f;
-	const float Y = Canvas->SizeY - PanelH - 58.0f;
-	DrawRect(FLinearColor(0.02f, 0.025f, 0.03f, 0.72f), X, Y, PanelW, PanelH);
-	DrawText(FString::Printf(TEXT("已选中 %d 个单位"), Selected.Num()),
-		FLinearColor(0.91f, 0.64f, 0.24f), X + 12.0f, Y + 9.0f, nullptr, 1.0f);
+	const float Y = Canvas->SizeY - PanelH - 92.0f;
+	DrawRect(FLinearColor(0.91f, 0.64f, 0.24f, 0.06f), X, Y, PanelW, PanelH);
+	DrawRect(FLinearColor(0.91f, 0.64f, 0.24f, 0.55f), X, Y, PanelW, 1.0f);
+	DrawText(FString::Printf(TEXT("选中 %d 个单位"), Selected.Num()),
+		FLinearColor(0.91f, 0.64f, 0.24f), X + 10.0f, Y + 8.0f, nullptr, 0.95f);
 
 	for (int32 Index = 0; Index < Selected.Num() && Index < 4; ++Index)
 	{
@@ -279,11 +353,12 @@ void ACombatHUD::DrawSelectionInfo()
 		}
 
 		const FString& Code = Unit->GetAssetCode();
-		const TCHAR* Kind = Code.EndsWith(TEXT("_INF_001")) ? TEXT("基础步兵")
+		const TCHAR* Kind = Code == TEXT("GEN_VEH_001") ? TEXT("采矿车")
+			: Code.EndsWith(TEXT("_INF_001")) ? TEXT("基础步兵")
 			: Code.EndsWith(TEXT("_INF_002")) ? TEXT("工程师") : TEXT("特种兵");
 		DrawText(FString::Printf(TEXT("%s  %s  HP %d/%d"),
 			*Unit->GetFactionId(), Kind, Unit->GetCurrentHp(), Unit->GetMaxHp()),
-			FLinearColor(0.80f, 0.78f, 0.72f), X + 12.0f, Y + 32.0f + Index * 24.0f, nullptr, 0.9f);
+			FLinearColor(0.80f, 0.78f, 0.72f), X + 10.0f, Y + 30.0f + Index * 24.0f, nullptr, 0.86f);
 	}
 }
 
@@ -296,25 +371,30 @@ void ACombatHUD::DrawTopBarControls()
 	}
 
 	const bool bPaused = PlayerOwner->IsPaused();
-	const float W = 76.0f;
-	const float H = 32.0f;
-	const float Y = 20.0f;
-	PauseButtonPos = FVector2D(Canvas->SizeX - 260.0f, Y);
-	RestartButtonPos = FVector2D(Canvas->SizeX - 176.0f, Y);
-	MenuButtonPos = FVector2D(Canvas->SizeX - 92.0f, Y);
+	const float SidebarLeft = GetSidebarLeft();
+	const float SidebarWidth = GetSidebarWidth();
+	const float Gap = 8.0f;
+	const float W = (SidebarWidth - 36.0f - Gap * 2.0f) / 3.0f;
+	const float H = 34.0f;
+	const float Y = Canvas->SizeY - 52.0f;
+	PauseButtonPos = FVector2D(SidebarLeft + 18.0f, Y);
+	RestartButtonPos = FVector2D(PauseButtonPos.X + W + Gap, Y);
+	MenuButtonPos = FVector2D(RestartButtonPos.X + W + Gap, Y);
 	PauseButtonSize = RestartButtonSize = MenuButtonSize = FVector2D(W, H);
 
 	const TCHAR* PauseLabel = bPaused ? TEXT("继续") : TEXT("暂停");
-	DrawRect(FLinearColor(0.91f, 0.64f, 0.24f, 0.16f), PauseButtonPos.X, PauseButtonPos.Y, W, H);
-	DrawText(PauseLabel, FLinearColor(0.95f, 0.90f, 0.78f), PauseButtonPos.X + 22.0f, PauseButtonPos.Y + 8.0f, nullptr, 0.95f);
-	DrawRect(FLinearColor(0.91f, 0.64f, 0.24f, 0.16f), RestartButtonPos.X, RestartButtonPos.Y, W, H);
-	DrawText(TEXT("重开"), FLinearColor(0.95f, 0.90f, 0.78f), RestartButtonPos.X + 22.0f, RestartButtonPos.Y + 8.0f, nullptr, 0.95f);
-	DrawRect(FLinearColor(0.91f, 0.64f, 0.24f, 0.16f), MenuButtonPos.X, MenuButtonPos.Y, W, H);
-	DrawText(TEXT("菜单"), FLinearColor(0.95f, 0.90f, 0.78f), MenuButtonPos.X + 22.0f, MenuButtonPos.Y + 8.0f, nullptr, 0.95f);
+	const FLinearColor ButtonFill(0.91f, 0.64f, 0.24f, 0.14f);
+	const FLinearColor ButtonText(0.92f, 0.89f, 0.80f);
+	DrawRect(ButtonFill, PauseButtonPos.X, PauseButtonPos.Y, W, H);
+	DrawRect(ButtonFill, RestartButtonPos.X, RestartButtonPos.Y, W, H);
+	DrawRect(ButtonFill, MenuButtonPos.X, MenuButtonPos.Y, W, H);
+	DrawText(PauseLabel, ButtonText, PauseButtonPos.X + W * 0.5f - 16.0f, PauseButtonPos.Y + 9.0f, nullptr, 0.9f);
+	DrawText(TEXT("重开"), ButtonText, RestartButtonPos.X + W * 0.5f - 16.0f, RestartButtonPos.Y + 9.0f, nullptr, 0.9f);
+	DrawText(TEXT("菜单"), ButtonText, MenuButtonPos.X + W * 0.5f - 16.0f, MenuButtonPos.Y + 9.0f, nullptr, 0.9f);
 
-	AddHitBox(PauseButtonPos, PauseButtonSize, FName("PauseToggle"), true, 70);
-	AddHitBox(RestartButtonPos, RestartButtonSize, FName("RestartMatch"), true, 70);
-	AddHitBox(MenuButtonPos, MenuButtonSize, FName("ReturnMenuTop"), true, 70);
+	AddHitBox(PauseButtonPos, PauseButtonSize, FName("PauseToggle"), true, 80);
+	AddHitBox(RestartButtonPos, RestartButtonSize, FName("RestartMatch"), true, 80);
+	AddHitBox(MenuButtonPos, MenuButtonSize, FName("ReturnMenuTop"), true, 80);
 }
 
 void ACombatHUD::DrawPauseOverlay()
@@ -329,9 +409,10 @@ void ACombatHUD::DrawPauseOverlay()
 	const float H = Canvas->SizeY;
 	DrawRect(FLinearColor(0.02f, 0.025f, 0.03f, 0.70f), 0.0f, 0.0f, W, H);
 	AddHitBox(FVector2D::ZeroVector, FVector2D(W, H), FName("PauseBlock"), true, 90);
-	DrawText(TEXT("已暂停"), FLinearColor(0.95f, 0.72f, 0.25f), W * 0.5f - 45.0f, H * 0.38f, nullptr, 2.4f);
-	DrawText(TEXT("空格继续 · Esc 返回菜单"), FLinearColor(0.80f, 0.78f, 0.72f), W * 0.5f - 105.0f, H * 0.47f, nullptr, 1.0f);
-	const FVector2D ResumePos((W - 180.0f) * 0.5f, H * 0.54f);
+	const float MapWidth = GetSidebarLeft();
+	DrawText(TEXT("已暂停"), FLinearColor(0.95f, 0.72f, 0.25f), MapWidth * 0.5f - 45.0f, H * 0.38f, nullptr, 2.4f);
+	DrawText(TEXT("空格继续 · Esc 返回菜单"), FLinearColor(0.80f, 0.78f, 0.72f), MapWidth * 0.5f - 105.0f, H * 0.47f, nullptr, 1.0f);
+	const FVector2D ResumePos((MapWidth - 180.0f) * 0.5f, H * 0.54f);
 	const FVector2D ResumeSize(180.0f, 44.0f);
 	DrawRect(FLinearColor(0.91f, 0.64f, 0.24f, 0.22f), ResumePos.X, ResumePos.Y, ResumeSize.X, ResumeSize.Y);
 	DrawText(TEXT("继续游戏"), FLinearColor(0.96f, 0.94f, 0.89f), ResumePos.X + 54.0f, ResumePos.Y + 13.0f, nullptr, 1.1f);
@@ -361,10 +442,10 @@ void ACombatHUD::DrawResourceNodes()
 			continue;
 		}
 
-		const FString Label = Node->GetOwnerFaction().IsEmpty()
-			? FString::Printf(TEXT("%s +%d/s"), *Node->GetDisplayName(), Node->GetIncomePerSecond())
-			: FString::Printf(TEXT("%s · %s +%d/s"),
-				*Node->GetDisplayName(), *Node->GetOwnerFaction(), Node->GetIncomePerSecond());
+		const FString Label = Node->IsDepleted()
+			? FString::Printf(TEXT("%s · 已采空"), *Node->GetDisplayName())
+			: FString::Printf(TEXT("%s · %d/%d"),
+				*Node->GetDisplayName(), Node->GetRemainingAmount(), Node->GetMaxAmount());
 
 		DrawText(Label, Node->GetTypeColor(), ScreenPos.X - 55.0f, ScreenPos.Y, nullptr, 1.0f);
 	}
@@ -380,7 +461,8 @@ void ACombatHUD::DrawMatchResult()
 
 	const float W = Canvas->SizeX;
 	const float H = Canvas->SizeY;
-	DrawRect(FLinearColor(0.02f, 0.025f, 0.03f, 0.78f), 0.0f, 0.0f, W, H);
+	const float MapWidth = GetSidebarLeft();
+	DrawRect(FLinearColor(0.02f, 0.025f, 0.03f, 0.78f), 0.0f, 0.0f, MapWidth, H);
 
 	const FString Title = GameMode->DidPlayerWin() ? TEXT("胜利") : TEXT("失败");
 	const FString Sub = TEXT("按 Esc 返回主菜单");
@@ -388,20 +470,20 @@ void ACombatHUD::DrawMatchResult()
 	DrawText(Title, GameMode->DidPlayerWin()
 		? FLinearColor(0.95f, 0.72f, 0.25f)
 		: FLinearColor(0.88f, 0.28f, 0.24f),
-		W * 0.5f - 90.0f, H * 0.42f, nullptr, 3.0f);
+		MapWidth * 0.5f - 90.0f, H * 0.42f, nullptr, 3.0f);
 
 	DrawText(Sub, FLinearColor(0.86f, 0.84f, 0.79f),
-		W * 0.5f - 130.0f, H * 0.52f, nullptr, 1.25f);
+		MapWidth * 0.5f - 130.0f, H * 0.52f, nullptr, 1.25f);
 
 	RestartButtonSize = FVector2D(190.0f, 52.0f);
-	RestartButtonPos = FVector2D(W * 0.5f - RestartButtonSize.X - 10.0f, H * 0.60f);
+	RestartButtonPos = FVector2D(MapWidth * 0.5f - RestartButtonSize.X - 10.0f, H * 0.60f);
 	DrawRect(FLinearColor(0.91f, 0.64f, 0.24f, 0.18f),
 		RestartButtonPos.X, RestartButtonPos.Y, RestartButtonSize.X, RestartButtonSize.Y);
 	DrawText(TEXT("再开一局"), FLinearColor(0.96f, 0.94f, 0.89f),
 		RestartButtonPos.X + 58.0f, RestartButtonPos.Y + 15.0f, nullptr, 1.25f);
 
 	ReturnButtonSize = FVector2D(190.0f, 52.0f);
-	ReturnButtonPos = FVector2D(W * 0.5f + 10.0f, H * 0.60f);
+	ReturnButtonPos = FVector2D(MapWidth * 0.5f + 10.0f, H * 0.60f);
 	DrawRect(FLinearColor(0.91f, 0.64f, 0.24f, 0.18f),
 		ReturnButtonPos.X, ReturnButtonPos.Y, ReturnButtonSize.X, ReturnButtonSize.Y);
 	DrawText(TEXT("返回主菜单"), FLinearColor(0.96f, 0.94f, 0.89f),

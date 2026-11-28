@@ -50,6 +50,8 @@ ACombatUnit::ACombatUnit()
 
 	// 立方体默认边长 100，原点在中心，所以 Z 方向抬 50 才刚好贴地
 	BodyMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 50.0f));
+
+	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 }
 
 void ACombatUnit::BeginPlay()
@@ -88,6 +90,23 @@ bool ACombatUnit::InitFromAsset(const FString& InAssetCode, const FString& InFac
 
 	ApplyBodyShape();
 	ApplyFactionColor();
+
+	// 建筑/防御不能走，关掉 CharacterMovement 的地面模拟；空军保持悬浮。
+	if (Stats.bIsBuilding || Stats.bIsDefense)
+	{
+		if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+		{
+			Movement->SetMovementMode(MOVE_None);
+		}
+		SetActorEnableCollision(true);
+	}
+	else if (Stats.bIsAir)
+	{
+		if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+		{
+			Movement->SetMovementMode(MOVE_Flying);
+		}
+	}
 
 	return true;
 }
@@ -284,9 +303,32 @@ void ACombatUnit::Tick(float DeltaSeconds)
 		return;
 	}
 
+	// 空军固定在悬浮高度，移动只处理 XY。
+	if (Stats.bIsAir)
+	{
+		FVector Location = GetActorLocation();
+		Location.Z = Stats.BodyZOffset + 180.0f;
+		SetActorLocation(Location, false, nullptr, ETeleportType::None);
+	}
+
 	if (FireCooldown > 0.0f)
 	{
 		FireCooldown -= DeltaSeconds;
+	}
+	if (AutoAcquireCooldown > 0.0f)
+	{
+		AutoAcquireCooldown -= DeltaSeconds;
+	}
+
+	// ---- 建筑/防御自动索敌 ----
+	if (bAutoAttackEnabled && (Stats.bIsDefense || Stats.bIsBuilding)
+		&& CanAttack() && !AttackTarget.IsValid() && AutoAcquireCooldown <= 0.0f)
+	{
+		AutoAcquireCooldown = 0.5f;
+		if (ACombatUnit* Nearest = FindNearestEnemy(Stats.AttackRange))
+		{
+			AttackTarget = Nearest;
+		}
 	}
 
 	// ---- 直接移动（无 NavMesh 走法） ----
@@ -294,7 +336,7 @@ void ACombatUnit::Tick(float DeltaSeconds)
 	{
 		const FVector Current = GetActorLocation();
 		FVector ToGoal = MoveGoal - Current;
-		ToGoal.Z = 0.0f;	// 只在地面上走
+		ToGoal.Z = 0.0f;
 
 		const float Distance = static_cast<float>(ToGoal.Size());
 
@@ -305,12 +347,9 @@ void ACombatUnit::Tick(float DeltaSeconds)
 		}
 		else
 		{
-			// 用 AddMovementInput 而不是直接改位置：这样 CharacterMovement 的
-			// 加速度 / 刹车 / 地面吸附都还在，运动看起来才不像瞬移。
 			const FVector Direction = ToGoal / Distance;
 			AddMovementInput(Direction, 1.0f);
 
-			// 手动转向目标，否则 bOrientRotationToMovement 在纯输入驱动下转向很慢
 			const FRotator Facing(0.0f, Direction.Rotation().Yaw, 0.0f);
 			SetActorRotation(FMath::RInterpTo(GetActorRotation(), Facing, DeltaSeconds, 6.0f));
 		}
@@ -335,10 +374,15 @@ void ACombatUnit::Tick(float DeltaSeconds)
 	const FVector TargetLocation = Target->GetActorLocation();
 	const float Distance = FVector::Dist(MyLocation, TargetLocation);
 
-	// 超出射程：如果还在往目标走就继续走（玩家下的是「上去打」的指令），
-	// 已经停下来了才清空目标，避免原地对着空气开火
 	if (Distance > Stats.AttackRange)
 	{
+		// 固定防御不追人；移动单位追到射程内。
+		if (Stats.bIsDefense || Stats.bIsBuilding)
+		{
+			ClearAttackTarget();
+			return;
+		}
+
 		const bool bStillMoving = bDirectMoving || GetVelocity().SizeSquared2D() > 100.0f;
 		if (!bStillMoving)
 		{
@@ -347,26 +391,67 @@ void ACombatUnit::Tick(float DeltaSeconds)
 		return;
 	}
 
-	// 进入射程：停下再打，边跑边打会让手感判断失真
-	if (bDirectMoving)
+	if (bDirectMoving && !Stats.bIsDefense && !Stats.bIsBuilding)
 	{
 		StopMoving();
 	}
 
-	// 转向目标，让开火方向看起来合理
 	const FRotator FacingRotation = (TargetLocation - MyLocation).Rotation();
 	SetActorRotation(FRotator(0.0f, FacingRotation.Yaw, 0.0f));
 
-	// ---- 开火 ----
 	if (FireCooldown <= 0.0f)
 	{
-		FireCooldown = Stats.FireInterval;
+		FireCooldown = FMath::Max(Stats.FireInterval, 0.1f);
 
 		Target->TakeDamage(static_cast<float>(Stats.Damage),
 			FDamageEvent(), GetController(), this);
 
 		DrawAttackTrace(TargetLocation);
 	}
+}
+
+ACombatUnit* ACombatUnit::FindNearestEnemy(float MaxRange) const
+{
+	UWorld* World = GetWorld();
+	if (!World || MaxRange <= 0.0f)
+	{
+		return nullptr;
+	}
+
+	ACombatUnit* Best = nullptr;
+	float BestDistSq = FMath::Square(MaxRange);
+	for (TActorIterator<ACombatUnit> It(World); It; ++It)
+	{
+		ACombatUnit* Other = *It;
+		if (!IsValid(Other) || Other->IsDead() || !IsEnemyOf(Other))
+		{
+			continue;
+		}
+		const float DistSq = FVector::DistSquared2D(GetActorLocation(), Other->GetActorLocation());
+		if (DistSq <= BestDistSq)
+		{
+			BestDistSq = DistSq;
+			Best = Other;
+		}
+	}
+	return Best;
+}
+
+int32 ACombatUnit::Repair(int32 Amount)
+{
+	if (bDead || Amount <= 0 || CurrentHp >= Stats.MaxHp)
+	{
+		return 0;
+	}
+	const int32 Before = CurrentHp;
+	CurrentHp = FMath::Min(CurrentHp + Amount, Stats.MaxHp);
+	return CurrentHp - Before;
+}
+
+void ACombatUnit::SetFactionId(const FString& InFactionId)
+{
+	FactionId = InFactionId;
+	ApplyFactionColor();
 }
 
 void ACombatUnit::DrawAttackTrace(const FVector& TargetLocation) const

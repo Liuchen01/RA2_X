@@ -1,4 +1,4 @@
-﻿// Copyright Epic Games, Inc. All Rights Reserved.
+// Copyright Epic Games, Inc. All Rights Reserved.
 
 #pragma once
 
@@ -128,6 +128,25 @@ protected:
 	/** Saves the starting world location of a player's cursor in a press and hold selection box */
 	FVector2D StartingSelectionPosition;
 
+	/** 左键按下时的屏幕坐标 */
+	FVector2D LeftMousePressPosition = FVector2D::ZeroVector;
+
+	/** 左键拖动中的最新屏幕坐标 */
+	FVector2D LeftMouseCurrentPosition = FVector2D::ZeroVector;
+
+	/** 左键当前是否按下 */
+	bool bLeftMouseDown = false;
+
+	/** 左键按下是否被 HUD 按钮消费，避免松开时误发移动命令 */
+	bool bLeftMouseConsumedByHUD = false;
+
+	/** 左键拖动距离是否已经超过框选阈值 */
+	bool bLeftMouseSelecting = false;
+
+	/** 超过该像素距离才视为框选，避免手抖把单击变成空框 */
+	UPROPERTY(EditAnywhere, Category = "Selection", meta = (ClampMin = 1, ClampMax = 100))
+	float SelectionDragThreshold = 8.0f;
+
 	/** Saves the starting location of a two-finger touch interaction (pinch) */
 	FVector2D StartingSecondFingerPosition;
 
@@ -200,6 +219,9 @@ public:
 	/** Pawn initialization */
 	virtual void OnPossess(APawn* InPawn);
 
+	/** 左键框选与点击下令需要逐帧更新框选状态 */
+	virtual void PlayerTick(float DeltaTime) override;
+
 	/** Esc 返回主菜单 */
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 
@@ -237,6 +259,15 @@ protected:
 
 	/** Select click action */
 	void SelectClick(const FInputActionValue& Value);
+
+	/** 红警式鼠标输入：左键拖框选择，左键点击下令；右键不再移动 */
+	bool HandleMouseButton(const FInputKeyEventArgs& Params);
+
+	/** 结束一次左键框选，返回是否真的拖出了选择框 */
+	bool FinishLeftMouseSelection(const FVector2D& CurrentPosition);
+
+	/** 左键单击：有选中单位时攻击/移动，没有选中单位时单选 */
+	void IssueLeftClickCommand();
 
 	/** Presses or releases the selection modifier key */
 	void SelectionModifier(const FInputActionValue& Value);
@@ -287,11 +318,14 @@ protected:
 	void DoMoveUnitsCommand();
 
 	/**
-	 * 尝试把右键位置解析成一次攻击指令。
+	 * 尝试把左键位置解析成一次攻击指令。
 	 * 鼠标下方命中敌方战斗单位时，给所有能攻击的选中单位设攻击目标并返回 true；
 	 * 命中自己人 / 空地 / 非战斗目标时返回 false，调用方回退到移动逻辑。
 	 */
 	bool TryIssueAttackCommand();
+
+	/** 左键点矿产：让选中的矿车去采集该矿点 */
+	bool TryIssueHarvestCommand();
 
 	/** Called when a unit move is completed */
 	UFUNCTION()

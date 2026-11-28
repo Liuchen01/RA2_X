@@ -255,6 +255,14 @@ namespace
 			Stats.BodyScale = Preset.BodyScale;
 			Stats.BodyZOffset = Preset.BodyZOffset;
 
+			Stats.bIsInfantry = Entry.Cat == EAssetCat::Infantry;
+			Stats.bIsVehicle = Entry.Cat == EAssetCat::Vehicle;
+			Stats.bIsAir = Entry.Cat == EAssetCat::Air;
+			Stats.bIsBuilding = Entry.Cat == EAssetCat::Building;
+			Stats.bIsDefense = Entry.Cat == EAssetCat::Defense;
+			Stats.bIsHarvester = Entry.Code == TEXT("GEN_VEH_001");
+			Stats.bIsEngineer = Entry.Role.Contains(TEXT("支援")) || Entry.Name.Contains(TEXT("工程师"));
+
 			// 建筑与防御的 HP 用资产表里的真实值，别用占位值
 			if (Entry.Hp != INDEX_NONE)
 			{
