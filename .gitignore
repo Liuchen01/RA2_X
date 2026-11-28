@@ -39,6 +39,10 @@ crashlytics-build.properties
 *.unitypackage
 *.app
 
+# 验收截图与本地临时产物
+Screenshots/
+.screenshots/
+
 # OS
 .DS_Store
 Thumbs.db
