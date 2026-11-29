@@ -15,6 +15,12 @@ namespace RA2X.Bootstrap
             get { return HasArg("-ra2xautostart"); }
         }
 
+        /// <summary>-ra2xshot：自动遍历菜单页并截图，用于无人值守验收。</summary>
+        public static bool ShotMode
+        {
+            get { return HasArg("-ra2xshot"); }
+        }
+
         /// <summary>解析 -ra2xconfig，格式：玩家,敌方,地图,资金。解析失败返回 null。</summary>
         public static MatchConfig ParseConfig()
         {

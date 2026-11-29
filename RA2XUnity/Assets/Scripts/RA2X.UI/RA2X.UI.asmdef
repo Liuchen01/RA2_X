@@ -6,7 +6,8 @@
         "RA2X.Data",
         "RA2X.Battle",
         "Unity.TextMeshPro",
-        "UnityEngine.UI"
+        "UnityEngine.UI",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

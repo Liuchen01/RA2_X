@@ -24,7 +24,7 @@ namespace RA2X.Bootstrap
 
         private void Awake()
         {
-            MenuSceneBootstrap.EnsureEventSystem();
+            SceneBootstrapUtil.EnsureEventSystem();
 
             var config = ResolveConfig();
             var map = ResolveMap(config.mapId);
