@@ -8,6 +8,7 @@ namespace RA2X.Bootstrap
     /// 无人值守验收：按 -ra2xshot 参数自动遍历菜单页并截图。
     /// 因为 Input System 只接受真实设备事件，自动化工具模拟的键鼠不可靠，
     /// 所以用这个开关直接驱动页面切换并截图，用于回归验收。
+    /// 注意：ScreenCapture.CaptureScreenshot 在帧末生效，必须先切页、等一帧、再截图。
     /// 用法：RA2X.exe -ra2xshot all
     /// </summary>
     public class MenuAutoCapture : MonoBehaviour
@@ -16,6 +17,8 @@ namespace RA2X.Bootstrap
         private int _step;
         private float _timer;
         private bool _active;
+        private bool _pendingCapture;
+        private string _pendingName;
 
         public void Begin(MainMenuUI menu)
         {
@@ -28,26 +31,37 @@ namespace RA2X.Bootstrap
         {
             if (!_active || _menu == null) return;
 
+            // 上一帧已切页，这一帧截图
+            if (_pendingCapture)
+            {
+                _pendingCapture = false;
+                DoCapture(_pendingName);
+                _timer = 0.8f;
+                return;
+            }
+
             _timer -= Time.unscaledDeltaTime;
             if (_timer > 0f) return;
 
-            _timer = 1.5f;
+            _timer = 0.8f;
             switch (_step)
             {
                 case 0:
-                    Capture("menu_main");
-                    _menu.ShowPageForCapture(MainMenuUI.Page.Campaign);
+                    RequestCapture("menu_main");
                     break;
                 case 1:
-                    Capture("menu_campaign");
-                    _menu.ShowPageForCapture(MainMenuUI.Page.Codex);
+                    _menu.ShowPageForCapture(MainMenuUI.Page.Campaign);
+                    RequestCapture("menu_campaign");
                     break;
                 case 2:
-                    Capture("menu_codex");
-                    _menu.ShowPageForCapture(MainMenuUI.Page.Help);
+                    _menu.ShowPageForCapture(MainMenuUI.Page.Codex);
+                    RequestCapture("menu_codex");
                     break;
                 case 3:
-                    Capture("menu_help");
+                    _menu.ShowPageForCapture(MainMenuUI.Page.Help);
+                    RequestCapture("menu_help");
+                    break;
+                case 4:
                     Debug.Log("[AutoCapture] 全部页面截图完成");
                     _active = false;
                     Application.Quit();
@@ -56,7 +70,13 @@ namespace RA2X.Bootstrap
             _step++;
         }
 
-        private void Capture(string name)
+        private void RequestCapture(string name)
+        {
+            _pendingName = name;
+            _pendingCapture = true;
+        }
+
+        private void DoCapture(string name)
         {
             string dir = System.IO.Path.GetFullPath(
                 System.IO.Path.Combine(Application.dataPath, "../..", "Screenshots"));

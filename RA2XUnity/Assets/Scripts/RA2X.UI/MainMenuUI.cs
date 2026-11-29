@@ -283,17 +283,17 @@ namespace RA2X.UI
             var leftAnchor = new Vector2(0f, 0.5f);
 
             _playerLabel = SectionLabel(_campaignPage.transform, 0, "玩家阵营");
-            _playerRow = OptionRow(_campaignPage.transform, 1);
+            _playerRow = OptionRow(_campaignPage.transform, 0);
 
-            _enemyLabel = SectionLabel(_campaignPage.transform, 2, "AI 阵营（自动排除玩家阵营）");
-            _enemyRow = OptionRow(_campaignPage.transform, 3);
+            _enemyLabel = SectionLabel(_campaignPage.transform, 1, "AI 阵营（自动排除玩家阵营）");
+            _enemyRow = OptionRow(_campaignPage.transform, 1);
 
-            SectionLabel(_campaignPage.transform, 4, "地图");
-            var mapRow = OptionRow(_campaignPage.transform, 5);
+            SectionLabel(_campaignPage.transform, 2, "地图");
+            var mapRow = OptionRow(_campaignPage.transform, 2);
             OptionChip(mapRow, "鎏金河谷", 240f, 0, () => { }, selected: true, locked: true);
 
-            _moneyLabel = SectionLabel(_campaignPage.transform, 6, "开局资金");
-            _moneyRow = OptionRow(_campaignPage.transform, 7);
+            _moneyLabel = SectionLabel(_campaignPage.transform, 3, "开局资金");
+            _moneyRow = OptionRow(_campaignPage.transform, 3);
 
             // 底部汇总 + 开始按钮
             _summary = Label(_campaignPage.transform, "Summary", "", 16, TextAnchor.MiddleLeft,
@@ -307,19 +307,21 @@ namespace RA2X.UI
             RebuildCampaignOptions();
         }
 
-        private Text SectionLabel(Transform parent, int index, string text)
+        /// <summary>区块标题。section 为 0..3，与 OptionRow 使用同一编号。</summary>
+        private Text SectionLabel(Transform parent, int section, string text)
         {
-            float y = 220f - index * 68f;
-            var label = Label(parent, "Sec_" + index, text, MenuTheme.FontSection, TextAnchor.MiddleLeft,
+            float y = 250f - section * 95f;
+            var label = Label(parent, "Sec_" + section, text, MenuTheme.FontSection, TextAnchor.MiddleLeft,
                 MenuTheme.TextDim, new Vector2(0f, 0.5f),
-                new Vector2(MenuTheme.PagePaddingX, y), new Vector2(800f, 20f));
+                new Vector2(MenuTheme.PagePaddingX, y), new Vector2(900f, 22f));
             return label;
         }
 
-        private RectTransform OptionRow(Transform parent, int index)
+        /// <summary>选项行。与 SectionLabel 同编号，紧贴标题下方 32px。</summary>
+        private RectTransform OptionRow(Transform parent, int section)
         {
-            float y = 186f - index * 68f;
-            var go = new GameObject("Row_" + index, typeof(RectTransform));
+            float y = 218f - section * 95f;
+            var go = new GameObject("Row_" + section, typeof(RectTransform));
             go.transform.SetParent(parent, false);
             var rt = go.GetComponent<RectTransform>();
             rt.anchorMin = rt.anchorMax = new Vector2(0f, 0.5f);
@@ -539,8 +541,8 @@ namespace RA2X.UI
                 "  阻挡所有地面单位，不分敌我；己方无路可走时停在墙前并提示，不会攻击自家城墙";
 
             var label = Label(_helpPage.transform, "HelpText", text, 16, TextAnchor.UpperLeft,
-                MenuTheme.Text, new Vector2(0f, 0.5f),
-                new Vector2(MenuTheme.PagePaddingX, 320f), new Vector2(1100f, 620f));
+                MenuTheme.Text, new Vector2(0f, 1f),
+                new Vector2(MenuTheme.PagePaddingX, -110f), new Vector2(1100f, 780f));
             label.lineSpacing = 1.45f;
         }
 
