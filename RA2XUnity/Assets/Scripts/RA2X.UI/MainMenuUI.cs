@@ -109,17 +109,22 @@ namespace RA2X.UI
             // 全部锚定到页面左侧，用显式 anchoredPosition 定位，避免嵌套容器尺寸塌陷
             var leftAnchor = new Vector2(0f, 0.5f);
 
+            // 注意：leftAnchor 的 pivot 是 (0, 0.5)，anchoredPosition.y 代表文本框垂直中心，
+            // 所以相邻元素必须按「各自高度的一半之和」留间距，否则会重叠。
+            // T1 高 92（中心 300 → 覆盖 254~346）
             var t1 = Label(_mainPage.transform, "T1", "红警", MenuTheme.FontTitle, TextAnchor.LowerLeft,
                 MenuTheme.TitleTop, leftAnchor,
                 new Vector2(MenuTheme.PagePaddingX, 300f), new Vector2(560f, 92f));
 
+            // T2 高 92（中心 208 → 覆盖 162~254）
             var t2 = Label(_mainPage.transform, "T2", "中华崛起", MenuTheme.FontTitle, TextAnchor.LowerLeft,
                 MenuTheme.TitleBottom, leftAnchor,
-                new Vector2(MenuTheme.PagePaddingX, 212f), new Vector2(560f, 92f));
+                new Vector2(MenuTheme.PagePaddingX, 208f), new Vector2(560f, 92f));
 
+            // 副标题高 20（中心 132 → 覆盖 122~142），落在 T2 下方 20px
             Label(_mainPage.transform, "Subtitle", "RTS 战斗原型 · 三阵营 · 纯地面作战", 12, TextAnchor.UpperLeft,
                 MenuTheme.TextDim, leftAnchor,
-                new Vector2(MenuTheme.PagePaddingX, 186f), new Vector2(560f, 20f));
+                new Vector2(MenuTheme.PagePaddingX, 132f), new Vector2(560f, 20f));
 
             // 菜单列表：逐项按固定行高定位，与标题拉开距离
             float itemY = 60f;
