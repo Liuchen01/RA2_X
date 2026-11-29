@@ -1,17 +1,21 @@
+# ============ 本地工具与 AI 助手产物 ============
 .codely-cli/
+.workbuddy/
+.screenshots/
 
-# Unity
+# ============ Unity / 团结引擎 ============
+# 由编辑器自动生成，体积大且可重建，不入库
 [Ll]ibrary/
 [Tt]emp/
 [Oo]bj/
 [Bb]uild/
 [Bb]uilds/
-[Ll]ogs/
 [Uu]ser[Ss]ettings/
 [Mm]emoryCaptures/
 [Rr]ecordings/
+RA2XUnity/Logs/
 
-# Unity generated
+# Unity 生成的 IDE 工程文件（由 .asmdef 重新生成，不入库）
 *.csproj
 *.unityproj
 *.sln
@@ -29,20 +33,21 @@
 .idea/
 .vscode/
 
-# Unity crash reports
+# Unity 崩溃报告
 sysinfo.txt
 crashlytics-build.properties
 
-# Builds
+# 打包产物
 *.apk
 *.aab
 *.unitypackage
 *.app
 
-# 验收截图与本地临时产物
-Screenshots/
-.screenshots/
+# ============ 日志 ============
+# 统一放仓库根 logs/，内容不入库，仅保留说明文件
+*.log
+!logs/README.md
 
-# OS
+# ============ 系统文件 ============
 .DS_Store
 Thumbs.db

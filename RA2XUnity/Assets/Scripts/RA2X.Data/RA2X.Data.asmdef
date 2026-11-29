@@ -1,0 +1,16 @@
+{
+    "name": "RA2X.Data",
+    "rootNamespace": "RA2X.Data",
+    "references": [
+        "RA2X.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: db2df15d9090e2a4aad5778a99668e40, type: 3}
+  m_Name: GEN_BLD_005
+  m_EditorClassIdentifier: 
+  code: GEN_BLD_005
+  displayName: "\u706B\u529B\u53D1\u7535\u5382"
+  role: "\u57FA\u7840\u4F9B\u7535"
+  category: 2
+  faction: 3
+  cost: 800
+  population: 0
+  powerDrain: 0
+  powerSupply: 100
+  damage: 0
+  hitPoints: 750
+  range: 0
+  fireInterval: 0
+  moveSpeed: 0
+  radius: 2.5
+  portrait: {fileID: 0}
+  unitPrefab: {fileID: 0}
+  prerequisites:
+  - GEN_BLD_001
+  buildSeconds: 7

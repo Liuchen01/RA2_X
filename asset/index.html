@@ -1,0 +1,4314 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>红警：中华崛起 · 战斗原型</title>
+<style>
+/* ============================================================
+ * 红警：中华崛起 / RA2_X —— 单文件战斗原型样式
+ * 色板严格取自「菜单视觉规范」第 1 节 MenuTheme
+ * ============================================================ */
+:root{
+  --bg:#07080A; --bg-center:#12141A; --accent:#E8A33D;
+  --text:#D8D3C8; --text-dim:#7D7768; --text-bright:#F4EFE3;
+  --title-top:#FBFAF0; --title-bottom:#C98F3E; --danger:#DC4642;
+  --line:rgba(255,255,255,0.07);
+  --fc-cn:#C8392B; --fc-us:#3C6FB4; --fc-ru:#8B5AA4; --fc-gen:#96918A;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);
+  font-family:"Source Han Sans SC","Noto Sans SC","Microsoft YaHei","PingFang SC",system-ui,-apple-system,sans-serif;
+  -webkit-font-smoothing:antialiased;user-select:none;}
+button{font-family:inherit;color:inherit;background:none;border:none;cursor:pointer;font-size:inherit;}
+.hidden{display:none !important;}
+.layer{position:absolute;inset:0;}
+#app{position:absolute;inset:0;}
+
+/* ============================ 主菜单背景层 ============================ */
+#menu-layer{overflow:hidden;background:var(--bg);z-index:10;}
+.menu-bg{position:absolute;inset:0;background:linear-gradient(180deg,#07080A 0%,#12141A 50%,#07080A 100%);}
+.menu-glow{position:absolute;pointer-events:none;}
+.glow-a{width:70vmax;height:70vmax;right:-18vmax;top:-24vmax;
+  background:radial-gradient(circle,rgba(232,163,61,0.20) 0%,rgba(232,163,61,0.06) 38%,rgba(232,163,61,0) 68%);}
+.glow-b{width:56vmax;height:56vmax;left:-16vmax;bottom:-22vmax;
+  background:radial-gradient(circle,rgba(201,143,62,0.18) 0%,rgba(201,143,62,0.05) 40%,rgba(201,143,62,0) 70%);}
+.menu-grid{position:absolute;inset:-128px;
+  background-image:linear-gradient(90deg,rgba(232,163,61,0.085) 1px,rgba(0,0,0,0) 1px),
+                   linear-gradient(0deg,rgba(232,163,61,0.085) 1px,rgba(0,0,0,0) 1px);
+  background-size:64px 64px;
+  -webkit-mask-image:radial-gradient(circle at 58% 46%,rgba(0,0,0,0.95),rgba(0,0,0,0.25) 62%,rgba(0,0,0,0) 82%);
+  mask-image:radial-gradient(circle at 58% 46%,rgba(0,0,0,0.95),rgba(0,0,0,0.25) 62%,rgba(0,0,0,0) 82%);
+  animation:gridDrift 60s linear infinite;}
+@keyframes gridDrift{from{transform:translate3d(0,0,0);}to{transform:translate3d(64px,64px,0);}}
+.vignette{position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(circle at 50% 46%,rgba(0,0,0,0) 36%,rgba(0,0,0,0.55) 78%,rgba(0,0,0,0.88) 100%);}
+/* 雷达同心圆 + 扫描锥（半径比 1.00 / 0.84 / 0.68） */
+.radar{position:absolute;left:66%;top:44%;width:88vmin;height:88vmin;transform:translate(-50%,-50%);pointer-events:none;}
+.radar .ring{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;border:1px solid rgba(232,163,61,0.13);}
+.radar .ring.r1{width:100%;height:100%;border-color:rgba(232,163,61,0.13);}
+.radar .ring.r2{width:84%;height:84%;border-color:rgba(232,163,61,0.10);}
+.radar .ring.r3{width:68%;height:68%;border-color:rgba(232,163,61,0.095);}
+.radar .cross{position:absolute;left:50%;top:50%;width:100%;height:1px;transform:translate(-50%,-50%);background:rgba(232,163,61,0.07);}
+.radar .cross.v{width:1px;height:100%;}
+.radar .sweep{position:absolute;inset:0;border-radius:50%;
+  background:conic-gradient(from 0deg,rgba(232,163,61,0) 0deg,rgba(232,163,61,0.22) 2deg,rgba(232,163,61,0.045) 58deg,rgba(232,163,61,0) 62deg,rgba(232,163,61,0) 360deg);
+  animation:sweep 9s linear infinite;}
+@keyframes sweep{from{transform:rotate(0deg);}to{transform:rotate(360deg);}}
+.scanlines{position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(180deg,rgba(0,0,0,0.10) 0 1px,rgba(0,0,0,0) 1px 3px);}
+#embers{position:absolute;inset:0;overflow:hidden;pointer-events:none;}
+.ember{position:absolute;bottom:-8px;width:2px;height:2px;border-radius:50%;background:#E8A33D;
+  box-shadow:0 0 6px 1px rgba(232,163,61,0.55);animation:emberUp linear infinite;}
+@keyframes emberUp{0%{transform:translateY(0) scale(1);opacity:0;}
+  12%{opacity:0.85;}60%{opacity:0.5;}100%{transform:translateY(-104vh) scale(0.35);opacity:0;}}
+
+/* 品牌与标题 */
+.menu-brand{position:absolute;left:60px;top:26px;display:flex;align-items:center;gap:12px;}
+.brand-mark{width:16px;height:16px;transform:rotate(45deg);border:1px solid var(--accent);
+  background:rgba(232,163,61,0.14);box-shadow:0 0 12px rgba(232,163,61,0.35);}
+.brand-text .cn{display:block;font-size:15px;letter-spacing:0.30em;color:var(--text-bright);}
+.brand-text .en{display:block;font-size:9px;letter-spacing:0.42em;color:var(--text-dim);margin-top:3px;}
+.menu-main{position:absolute;left:60px;top:0;bottom:0;width:560px;display:flex;flex-direction:column;justify-content:center;}
+.title{margin:0;display:flex;flex-direction:column;line-height:1.02;font-size:76px;font-weight:700;letter-spacing:0.06em;}
+.title .t1{color:var(--title-top);text-shadow:0 0 30px rgba(251,250,240,0.15);}
+.title .t2{background:linear-gradient(180deg,var(--title-top),var(--title-bottom) 78%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;}
+.subtitle{margin:18px 0 34px;font-size:12px;letter-spacing:0.24em;color:var(--text-dim);}
+.menu-list{display:flex;flex-direction:column;width:430px;}
+.menu-item{position:relative;display:flex;flex-direction:column;align-items:flex-start;
+  width:430px;padding:14px 18px;text-align:left;font-size:22px;letter-spacing:0.18em;color:var(--text);
+  border-left:1px solid var(--line);transition:transform .18s ease,color .18s ease,background .18s ease,border-color .18s ease;}
+.menu-item::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:transparent;transition:background .18s;}
+.menu-item .mi-en{font-size:10px;letter-spacing:0.26em;color:var(--text-dim);margin-top:4px;}
+.menu-item:hover{transform:translateX(8px);color:var(--text-bright);
+  background:linear-gradient(90deg,rgba(232,163,61,0.10),rgba(232,163,61,0));border-left-color:rgba(232,163,61,0.55);}
+.menu-item:hover::before{background:var(--accent);}
+.menu-item:hover .mi-en{color:var(--accent);}
+.menu-foot{position:absolute;left:60px;bottom:26px;font-size:10px;letter-spacing:0.22em;color:var(--text-dim);}
+.menu-status{position:absolute;right:60px;bottom:26px;display:flex;gap:18px;font-size:10px;letter-spacing:0.2em;color:var(--text-dim);}
+.menu-status i{display:inline-block;width:5px;height:5px;margin-right:6px;background:var(--accent);
+  box-shadow:0 0 8px rgba(232,163,61,0.7);vertical-align:middle;}
+
+/* ============================ 菜单内页（自定义战役 / 图鉴 / 说明） ============================ */
+.menu-page{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  background:rgba(6,7,9,0.74);z-index:12;}
+
+/* ---------- 自定义战役：全屏页（左侧配置 / 右侧地图缩略图） ---------- */
+#page-campaign{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
+  padding:22px 60px 18px;background:
+    radial-gradient(1100px 640px at 80% 14%, rgba(232,163,61,0.06), transparent 68%),
+    radial-gradient(760px 520px at 6% 92%, rgba(232,163,61,0.04), transparent 72%),
+    linear-gradient(180deg,#07080A 0%,#101319 46%,#07080A 100%);}
+.cf-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;
+  padding-bottom:13px;border-bottom:1px solid var(--line);}
+.cf-head .sheet-title{margin:0;font-size:34px;}
+.cf-head .sheet-sub{margin:7px 0 0;}
+.cf-body{flex:1 1 auto;display:grid;grid-template-columns:minmax(0,1fr) 540px;gap:28px;
+  padding-top:16px;min-height:0;overflow:hidden;}
+.cf-left{min-height:0;overflow-y:auto;overflow-x:hidden;padding-right:14px;}
+.cf-left .sec{margin-bottom:14px;}
+.cf-left::-webkit-scrollbar{width:8px;}
+.cf-left::-webkit-scrollbar-thumb{background:rgba(232,163,61,0.30);}
+.cf-left::-webkit-scrollbar-track{background:rgba(255,255,255,0.04);}
+/* 战役页内的阵营卡与按钮自适应：一排放得下，窄屏也不换行 */
+#page-campaign .opt-row{gap:10px;}
+#page-campaign .fcard{width:auto;flex:1 1 168px;min-width:0;max-width:238px;
+  min-height:88px;padding:11px 12px 10px;}
+#page-campaign .fcard .fc-desc{font-size:10.5px;line-height:1.5;margin-top:7px;}
+#page-campaign .optbtn{flex:1 1 0;min-width:0;padding:9px 12px;}
+.cf-right{display:flex;flex-direction:column;gap:13px;min-height:0;}
+.mp-frame{position:relative;flex:0 0 auto;border:1px solid rgba(255,255,255,0.10);background:#05070A;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,0.03),0 18px 52px rgba(0,0,0,0.6);}
+#map-thumb{display:block;width:100%;height:auto;}
+.mp-frame .mp-veil{position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(180deg,rgba(7,8,10,0) 52%,rgba(7,8,10,0.62) 100%);}
+.mp-tag{position:absolute;left:10px;top:10px;padding:3px 9px;font-size:9px;letter-spacing:.22em;
+  color:var(--accent);border:1px solid rgba(232,163,61,0.45);background:rgba(7,8,10,0.74);}
+.mp-scale{position:absolute;right:10px;bottom:9px;font-size:9px;letter-spacing:.14em;color:rgba(216,211,200,0.72);text-shadow:0 1px 3px rgba(0,0,0,0.8);}
+.mp-info{padding-top:2px;}
+.mp-name{font-size:26px;letter-spacing:.10em;color:var(--text-bright);}
+.mp-en{font-size:9px;letter-spacing:.30em;color:var(--accent);margin-top:5px;}
+.mp-desc{font-size:12px;line-height:1.8;color:var(--text-dim);margin:8px 0 0;}
+.mp-stats{display:grid;grid-template-columns:1fr 1fr;gap:1px;margin-top:13px;background:rgba(255,255,255,0.06);}
+.mp-stat{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  padding:7px 10px;background:#0B0D11;font-size:11px;letter-spacing:.04em;}
+.mp-stat .k{color:var(--text-dim);}
+.mp-stat .v{color:var(--text-bright);}
+.map-list{display:flex;flex-direction:column;gap:8px;}
+.map-item{display:flex;align-items:center;gap:13px;width:100%;padding:9px 12px;text-align:left;
+  border:1px solid rgba(255,255,255,0.09);background:rgba(255,255,255,0.02);cursor:pointer;transition:.14s;}
+.map-item:hover{border-color:rgba(255,255,255,0.24);}
+.map-item.sel{border-color:var(--accent);background:rgba(232,163,61,0.07);
+  box-shadow:inset 0 0 0 1px rgba(232,163,61,0.30);}
+.map-item .mi-thumb{flex:0 0 auto;width:84px;height:47px;border:1px solid rgba(255,255,255,0.10);
+  background:#0A0C10;overflow:hidden;}
+.map-item .mi-thumb canvas{display:block;width:84px;height:47px;}
+.map-item .mi-txt{flex:1 1 auto;min-width:0;}
+.map-item .mi-name{display:block;font-size:15px;letter-spacing:.06em;color:var(--text);}
+.map-item.sel .mi-name{color:var(--text-bright);}
+.map-item .mi-en{display:block;font-size:9px;letter-spacing:.20em;color:var(--text-dim);margin-top:2px;}
+.map-item .mi-desc{display:block;font-size:11px;line-height:1.55;color:var(--text-dim);margin-top:5px;
+  overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
+.map-item .mi-mark{flex:0 0 auto;font-size:9px;letter-spacing:.16em;color:var(--accent);opacity:0;}
+.map-item.sel .mi-mark{opacity:1;}
+.rule-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:rgba(255,255,255,0.06);}
+.rule{display:flex;flex-direction:column;gap:4px;padding:8px 10px;background:#0B0D11;}
+.rule-grid.two{grid-template-columns:1fr 1fr;}
+.mp-rules{display:flex;flex-wrap:wrap;gap:5px 16px;margin-top:9px;padding-top:8px;
+  border-top:1px solid var(--line);font-size:11px;letter-spacing:.02em;color:var(--text-bright);}
+.mp-rules span{display:flex;align-items:baseline;gap:5px;}
+.mp-rules i{font-style:normal;font-size:9.5px;letter-spacing:.12em;color:var(--text-dim);}
+.rule .rk{font-size:10px;letter-spacing:.10em;color:var(--text-dim);}
+.rule .rv{font-size:13px;letter-spacing:.02em;color:var(--text-bright);}
+.rule .rv small{font-size:10px;color:var(--text-dim);letter-spacing:.06em;margin-left:3px;}
+.cf-foot{display:flex;align-items:center;justify-content:space-between;gap:24px;
+  padding-top:13px;border-top:1px solid var(--line);}
+.cf-foot .hint-line{margin:0;}
+@media (max-width:1360px){
+  #page-campaign{padding:16px 34px 12px;}
+  .cf-body{grid-template-columns:minmax(0,1fr) 366px;gap:20px;}
+  .cf-head .sheet-title{font-size:28px;}
+  .cf-head{padding-bottom:10px;}
+  .mp-name{font-size:22px;}
+  .mp-desc{font-size:11px;line-height:1.7;margin-top:8px;}
+  .mp-stat{font-size:10px;padding:5px 8px;}
+  .rule{padding:6px 8px;}
+  .rule .rv{font-size:12px;}
+  #page-campaign .fcard{min-height:82px;padding:9px 10px 8px;}
+  #page-campaign .fcard .fc-desc{font-size:10px;}
+}
+
+.sheet{width:min(1060px,93vw);max-height:88vh;overflow:auto;padding:26px 30px 22px;
+  background:linear-gradient(180deg,rgba(18,20,26,0.985),rgba(8,9,12,0.99));
+  border:1px solid var(--line);box-shadow:0 34px 100px rgba(0,0,0,0.72);}
+.sheet-title{margin:0 0 4px;font-size:34px;letter-spacing:0.08em;color:var(--text-bright);}
+.sheet-sub{font-size:10px;letter-spacing:0.22em;color:var(--text-dim);margin-bottom:22px;}
+.sec{margin-bottom:16px;}
+.sec-h{display:flex;align-items:center;gap:10px;font-size:13px;letter-spacing:0.20em;color:var(--text-dim);margin-bottom:10px;}
+.sec-h::after{content:"";flex:1;height:1px;background:var(--line);}
+.opt-row{display:flex;gap:12px;flex-wrap:wrap;}
+.fcard{position:relative;width:178px;min-height:98px;padding:14px 14px 12px;text-align:left;cursor:pointer;
+  background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.09);transition:.16s;}
+.fcard .fc-bar{position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--fc,#E8A33D);opacity:.85;}
+.fcard .fc-name{font-size:17px;letter-spacing:.06em;color:var(--text);}
+.fcard .fc-code{font-size:9px;letter-spacing:.2em;color:var(--text-dim);margin-top:3px;}
+.fcard .fc-desc{font-size:11px;line-height:1.55;color:var(--text-dim);margin-top:9px;}
+.fcard:hover{border-color:rgba(255,255,255,0.24);}
+.fcard.sel{border-color:var(--accent);background:rgba(232,163,61,0.07);
+  box-shadow:inset 0 0 0 1px rgba(232,163,61,0.35),0 0 26px rgba(232,163,61,0.14);}
+.fcard.sel .fc-name{color:var(--text-bright);}
+.fcard.dim{opacity:0.34;pointer-events:none;}
+.optbtn{min-width:126px;padding:11px 16px;text-align:left;font-size:14px;letter-spacing:.10em;cursor:pointer;
+  color:var(--text);border:1px solid rgba(255,255,255,0.09);background:rgba(255,255,255,0.02);transition:.14s;}
+.optbtn small{display:block;font-size:10px;letter-spacing:.06em;color:var(--text-dim);margin-top:3px;}
+.optbtn:hover{border-color:rgba(255,255,255,0.24);}
+.optbtn.sel{border-color:var(--accent);color:var(--text-bright);background:rgba(232,163,61,0.10);}
+.optbtn.sel small{color:var(--accent);}
+.sheet-actions{display:flex;gap:12px;align-items:center;margin-top:24px;padding-top:18px;border-top:1px solid var(--line);}
+.btn-primary{padding:13px 34px;font-size:18px;letter-spacing:.18em;color:#0A0B0D;
+  background:linear-gradient(180deg,#F2C173,#D99233);transition:.16s;}
+.btn-primary:hover{filter:brightness(1.08);box-shadow:0 0 26px rgba(232,163,61,0.32);}
+.btn-ghost{padding:12px 26px;font-size:13px;letter-spacing:.14em;color:var(--text);
+  border:1px solid rgba(255,255,255,0.14);}
+.btn-ghost:hover{border-color:rgba(232,163,61,0.6);color:var(--text-bright);}
+.hint-line{font-size:11px;letter-spacing:.06em;color:var(--text-dim);margin-top:10px;line-height:1.7;}
+.hint-line b{color:var(--text-bright);font-weight:400;}
+.codex-body{display:grid;grid-template-columns:repeat(auto-fill,minmax(208px,1fr));gap:12px;}
+.cx-card{padding:10px 12px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.08);}
+.cx-card .cx-name{font-size:13px;color:var(--text-bright);}
+.cx-card .cx-code{font-size:9px;letter-spacing:.12em;color:var(--text-dim);margin:2px 0 6px;}
+.cx-card .cx-num{font-size:11px;color:var(--text-dim);line-height:1.6;}
+.cx-card .cx-num b{color:var(--text);font-weight:400;}
+.cx-group{grid-column:1/-1;font-size:12px;letter-spacing:.2em;color:var(--accent);margin:10px 0 0;}
+.help-body{font-size:13px;line-height:1.95;color:var(--text);}
+.help-body h4{margin:16px 0 6px;font-size:13px;letter-spacing:.16em;color:var(--accent);font-weight:400;}
+.help-body kbd{display:inline-block;min-width:20px;padding:1px 6px;margin:0 2px;
+  font:11px/1.6 ui-monospace,Consolas,monospace;color:var(--text-bright);
+  border:1px solid rgba(255,255,255,0.16);border-bottom-width:2px;border-radius:2px;background:rgba(255,255,255,0.04);}
+.help-body ul{margin:0;padding-left:18px;}
+.help-body li{margin:2px 0;}
+
+/* ============================ 战斗界面 ============================ */
+#battle-layer{background:#07080A;z-index:20;}
+#battle-wrap{position:absolute;inset:0;display:flex;}
+#stage-area{position:relative;flex:1;min-width:0;display:flex;align-items:center;justify-content:center;background:#040507;}
+#stage{position:relative;width:1280px;height:720px;box-shadow:0 0 0 1px rgba(255,255,255,0.05),0 20px 80px rgba(0,0,0,0.6);}
+#cv{display:block;width:100%;height:100%;background:#0E1116;cursor:crosshair;}
+.stage-top{position:absolute;left:50%;top:10px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;
+  padding:6px 16px;font-size:12px;letter-spacing:.12em;color:var(--text);
+  background:rgba(7,8,10,0.74);border:1px solid var(--line);pointer-events:none;}
+.stage-top b{font-weight:400;color:var(--text-bright);}
+.stage-top .vs{color:var(--text-dim);}
+.stage-ctrl{position:absolute;right:12px;top:10px;display:flex;gap:6px;}
+.stage-ctrl button{padding:6px 12px;font-size:12px;letter-spacing:.10em;color:var(--text);
+  background:rgba(7,8,10,0.74);border:1px solid var(--line);}
+.stage-ctrl button:hover{border-color:rgba(232,163,61,0.6);color:var(--text-bright);}
+.stage-ctrl button.on{border-color:var(--accent);color:var(--accent);}
+#toasts{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);
+  display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;z-index:5;}
+.toast{padding:7px 16px;font-size:13px;letter-spacing:.08em;color:var(--text-bright);
+  background:rgba(12,14,18,0.94);border-left:2px solid var(--accent);animation:toastIn .18s ease;}
+.toast.bad{border-left-color:var(--danger);color:#FFD9D7;}
+@keyframes toastIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+
+/* 右侧指挥栏 320px */
+#panel{flex:0 0 320px;width:320px;height:100%;display:flex;flex-direction:column;
+  background:#0B0D11;border-left:1px solid var(--line);}
+.pnl-head{padding:11px 14px 10px;border-bottom:1px solid var(--line);}
+.pnl-title{font-size:15px;letter-spacing:.10em;color:var(--text-bright);}
+.pnl-match{font-size:10px;letter-spacing:.16em;color:var(--text-dim);margin-top:3px;}
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:rgba(255,255,255,0.06);
+  border-bottom:1px solid var(--line);}
+.stat{display:flex;flex-direction:column;gap:2px;padding:7px 10px;background:#0B0D11;}
+.stat .k{font-size:10px;letter-spacing:.14em;color:var(--text-dim);}
+.stat .v{font-size:15px;letter-spacing:.04em;color:var(--text-bright);}
+.stat .v.warn{color:var(--danger);}
+.stat .v small{font-size:10px;color:var(--text-dim);letter-spacing:.06em;}
+.warnbar{padding:6px 12px;font-size:11px;letter-spacing:.10em;color:var(--danger);
+  background:rgba(220,70,66,0.10);border-bottom:1px solid rgba(220,70,66,0.25);}
+.tabs{display:flex;border-bottom:1px solid var(--line);}
+.tab{flex:1;padding:10px 0;font-size:13px;letter-spacing:.14em;color:var(--text-dim);
+  border-bottom:2px solid transparent;}
+.tab.active{color:var(--text-bright);border-bottom-color:var(--accent);background:rgba(232,163,61,0.05);}
+.cards{flex:0 1 auto;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;
+  max-height:322px;overflow-y:auto;overflow-x:hidden;}
+.card{position:relative;display:flex;flex-direction:column;gap:2px;min-height:64px;
+  padding:6px 24px 7px 8px;text-align:left;
+  background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.08);transition:.12s;}
+.card span{display:block;}
+.card:hover{border-color:rgba(232,163,61,0.55);background:rgba(232,163,61,0.05);}
+.card.dis{opacity:0.40;cursor:not-allowed;}
+.card.dis:hover{border-color:rgba(255,255,255,0.08);background:rgba(255,255,255,0.025);}
+.card .c-glyph{position:absolute;right:5px;top:4px;font-size:13px;line-height:1;
+  color:rgba(232,163,61,0.55);pointer-events:none;}
+.card .c-row1{display:flex;align-items:baseline;justify-content:space-between;gap:6px;
+  line-height:1.25;}
+.card .c-name{font-size:12px;letter-spacing:.02em;color:var(--text-bright);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1 1 auto;min-width:0;}
+.card .c-cost{font-size:11px;letter-spacing:.02em;color:var(--accent);flex:0 0 auto;}
+.card .c-meta{font-size:9px;line-height:1.4;color:var(--text-dim);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.card .c-miss{font-size:9px;line-height:1.4;color:var(--danger);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.card .c-key{position:absolute;right:5px;bottom:3px;font-size:9px;line-height:1;color:var(--text-dim);}
+.queue{border-top:1px solid var(--line);padding:8px 10px 10px;}
+.queue-head{display:flex;justify-content:space-between;font-size:10px;letter-spacing:.14em;
+  color:var(--text-dim);margin-bottom:7px;}
+.qname{font-size:12px;color:var(--text-bright);display:flex;justify-content:space-between;gap:8px;}
+.qname span:last-child{color:var(--text-dim);font-size:11px;}
+.qbar{height:4px;margin-top:5px;background:rgba(255,255,255,0.07);overflow:hidden;}
+.qbar i{display:block;height:100%;background:linear-gradient(90deg,#C98F3E,#E8A33D);transition:width .1s linear;}
+.qempty{font-size:11px;color:var(--text-dim);letter-spacing:.06em;}
+.qlist{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px;}
+.qchip{font-size:9px;padding:2px 7px;color:var(--text-dim);border:1px solid rgba(255,255,255,0.10);}
+.qchip:hover{border-color:var(--danger);color:var(--danger);}
+.selinfo{margin-top:auto;padding:10px 12px;min-height:92px;border-top:1px solid var(--line);}
+.selinfo .si-kind{font-size:10px;letter-spacing:.14em;color:var(--text-dim);}
+.selinfo .si-name{font-size:14px;color:var(--text-bright);margin:3px 0 6px;}
+.selinfo .si-row{display:flex;gap:14px;font-size:11px;color:var(--text-dim);flex-wrap:wrap;}
+.selinfo .si-row b{color:var(--text);font-weight:400;}
+.selinfo .si-hpbar{height:3px;margin-top:7px;background:rgba(255,255,255,0.08);}
+.selinfo .si-hpbar i{display:block;height:100%;background:var(--accent);}
+
+/* 结算 / 暂停浮层 */
+.overlay{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;
+  background:rgba(5,6,8,0.84);}
+.result-card{width:min(540px,92vw);padding:30px 34px 26px;text-align:center;
+  background:linear-gradient(180deg,#12141A,#08090C);border:1px solid rgba(255,255,255,0.09);
+  box-shadow:0 30px 90px rgba(0,0,0,0.7);}
+.result-card h2{margin:0 0 2px;font-size:38px;letter-spacing:.12em;font-weight:700;}
+.result-card h2.win{background:linear-gradient(180deg,var(--title-top),var(--title-bottom));
+  -webkit-background-clip:text;background-clip:text;color:transparent;}
+.result-card h2.lose{color:var(--danger);}
+.result-sub{font-size:10px;letter-spacing:.26em;color:var(--text-dim);margin-bottom:20px;}
+.result-stats{display:grid;grid-template-columns:1fr 1fr;gap:9px 24px;margin:0 0 24px;
+  font-size:13px;color:var(--text-dim);text-align:left;}
+.result-stats div{display:flex;justify-content:space-between;gap:10px;}
+.result-stats b{color:var(--text-bright);font-weight:400;}
+.result-actions{display:flex;gap:10px;justify-content:center;}
+
+/* 自检输出 */
+#testlog{position:absolute;inset:0;z-index:99;padding:18px 22px;overflow:auto;
+  background:#05060A;color:var(--text);
+  font:12px/1.7 ui-monospace,Consolas,Menlo,monospace;white-space:pre-wrap;}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ===================== 主菜单 ===================== -->
+  <div id="menu-layer" class="layer">
+    <div class="menu-bg"></div>
+    <div class="menu-glow glow-a"></div>
+    <div class="menu-glow glow-b"></div>
+    <div class="menu-grid"></div>
+    <div class="vignette"></div>
+    <div class="radar"><i class="ring r1"></i><i class="ring r2"></i><i class="ring r3"></i>
+      <i class="cross"></i><i class="cross v"></i><div class="sweep"></div></div>
+    <div class="scanlines"></div>
+    <div id="embers"></div>
+
+    <div class="menu-brand">
+      <div class="brand-mark"></div>
+      <div class="brand-text">
+        <span class="cn">红警：中华崛起</span>
+        <span class="en">RED LINE · CHINA RISING</span>
+      </div>
+    </div>
+
+    <div class="menu-main" id="menu-main">
+      <h1 class="title"><span class="t1">红警</span><span class="t2">中华崛起</span></h1>
+      <p class="subtitle">RTS 战斗原型 · 三阵营 · 纯地面作战</p>
+      <nav class="menu-list" id="menu-list">
+        <button class="menu-item" data-act="campaign">开始战役<span class="mi-en">START CAMPAIGN</span></button>
+        <button class="menu-item" data-act="codex">资产图鉴<span class="mi-en">ASSET CODEX</span></button>
+        <button class="menu-item" data-act="help">操作说明<span class="mi-en">HOW TO PLAY</span></button>
+      </nav>
+    </div>
+
+    <div class="menu-foot">P3 红警式玩法原型 · 开发期几何占位 · 42 项资产对齐设计概要 v1.1</div>
+    <div class="menu-status">
+      <span><i></i>CN</span><span><i></i>US</span><span><i></i>RU</span>
+    </div>
+  </div>
+
+  <!-- 自定义战役（全屏页：左侧配置 / 右侧地图缩略图） -->
+  <div class="menu-page hidden" id="page-campaign">
+    <div class="cf-head">
+      <div>
+        <h2 class="sheet-title">自定义战役</h2>
+        <div class="sheet-sub">CUSTOM SKIRMISH · 单机对局配置</div>
+      </div>
+      <button class="btn-ghost" id="btn-cfg-back">返回主菜单</button>
+    </div>
+    <div class="cf-body">
+      <div class="cf-left">
+        <div class="sec">
+          <div class="sec-h">玩家阵营</div>
+          <div class="opt-row" id="opt-player-faction"></div>
+        </div>
+        <div class="sec">
+          <div class="sec-h">AI 阵营（自动排除玩家阵营）</div>
+          <div class="opt-row" id="opt-enemy-faction"></div>
+        </div>
+        <div class="sec">
+          <div class="sec-h">地图</div>
+          <div class="map-list" id="opt-map"></div>
+        </div>
+        <div class="sec">
+          <div class="sec-h">开局资金</div>
+          <div class="opt-row" id="opt-money"></div>
+        </div>
+      </div>
+      <aside class="cf-right">
+        <div class="mp-frame">
+          <span class="mp-tag">MAP PREVIEW</span>
+          <canvas id="map-thumb" width="1080" height="608"></canvas>
+          <div class="mp-veil"></div>
+          <span class="mp-scale" id="mp-scale">128 × 72 战术网格 · 9 片矿脉</span>
+        </div>
+        <div class="mp-info">
+          <div class="mp-name" id="mp-name">鎏金河谷</div>
+          <div class="mp-en" id="mp-en">GILDED VALLEY</div>
+          <p class="mp-desc" id="mp-desc"></p>
+          <div class="mp-stats" id="mp-stats"></div>
+          <div class="mp-rules">
+            <span><i>人口上限</i>100</span>
+            <span><i>队列</i>8</span>
+            <span><i>断电</i>45% 速度</span>
+            <span><i>建筑/防御</i>7s / 5s</span>
+          </div>
+        </div>
+      </aside>
+    </div>
+    <div class="cf-foot">
+      <div class="hint-line" id="cfg-summary"></div>
+      <button class="btn-primary" id="btn-start">开始战役</button>
+    </div>
+  </div>
+
+  <!-- 资产图鉴 -->
+  <div class="menu-page hidden" id="page-codex">
+    <div class="sheet">
+      <h2 class="sheet-title">资产图鉴</h2>
+      <div class="sheet-sub">ASSET CODEX · 三阵营各 11 项 + 通用 9 项 = 42</div>
+      <div class="codex-body" id="codex-body"></div>
+      <div class="sheet-actions">
+        <button class="btn-ghost" id="btn-codex-back">返回</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 操作说明 -->
+  <div class="menu-page hidden" id="page-help">
+    <div class="sheet">
+      <h2 class="sheet-title">操作说明</h2>
+      <div class="sheet-sub">HOW TO PLAY · 红警式鼠标操作</div>
+      <div class="help-body">
+        <h4>鼠标</h4>
+        <ul>
+          <li>左键点击己方单位：单选；按住 <kbd>Shift</kbd> 追加选择</li>
+          <li>左键按住拖拽：框选己方单位</li>
+          <li>左键点空地：移动；点敌方单位 / 建筑：攻击（射程外自动接近）</li>
+          <li>左键点矿脉：选中的采矿车前往采集；点中立资产：工程师前往占领</li>
+          <li>点民用建筑群：选中的步兵进入驻守（最多 5 名，受伤减半）</li>
+          <li>右键：取消建筑放置 / 取消当前选择（不作为移动指令）</li>
+        </ul>
+        <h4>键盘</h4>
+        <ul>
+          <li><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 训练基础步兵 / 工程师 / 特种兵</li>
+          <li><kbd>4</kbd><kbd>5</kbd><kbd>6</kbd> 生产主战坦克 / 轻型坦克 / 步战车</li>
+          <li><kbd>空格</kbd> 暂停 / 继续；<kbd>Esc</kbd> 打开暂停面板（含返回主菜单）</li>
+        </ul>
+        <h4>经济</h4>
+        <ul>
+          <li>采矿车靠近矿脉自动装载：黄金 15/秒、宝石 25/秒、油田 10/秒，满仓 600 回精炼厂卸货</li>
+          <li>下单瞬间扣费；未开工的队列项可点击队尾气泡取消并全额退款</li>
+          <li>断电（耗电 &gt; 供电）时生产与建造速度降至 45%</li>
+        </ul>
+        <h4>城墙</h4>
+        <ul>
+          <li>城墙阻挡所有地面单位，不分敌我；己方无路可走时停在墙前并提示，不会攻击自家城墙</li>
+        </ul>
+      </div>
+      <div class="sheet-actions">
+        <button class="btn-ghost" id="btn-help-back">返回</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== 战斗 ===================== -->
+  <div id="battle-layer" class="layer hidden">
+    <div id="battle-wrap">
+      <div id="stage-area">
+        <div id="stage">
+          <canvas id="cv"></canvas>
+          <div class="stage-top">
+            <span>我方 <b id="cnt-me">0</b></span><span class="vs">·</span>
+            <span>敌方 <b id="cnt-foe">0</b></span><span class="vs">·</span>
+            <span id="stage-time">00:00</span>
+          </div>
+          <div class="stage-ctrl">
+            <button id="btn-pause">暂停</button>
+            <button id="btn-restart">重开</button>
+            <button id="btn-menu">菜单</button>
+          </div>
+          <div id="toasts"></div>
+        </div>
+      </div>
+      <aside id="panel">
+        <div class="pnl-head">
+          <div class="pnl-title" id="hud-mapname">鎏金河谷</div>
+          <div class="pnl-match" id="hud-match">CN vs RU</div>
+        </div>
+        <div class="stat-grid">
+          <div class="stat"><span class="k">资金</span><span class="v" id="hud-money">10000</span></div>
+          <div class="stat"><span class="k">收入速率</span><span class="v" id="hud-rate" title="本局累计入账 / 已进行时间，含油井">0.0<small> 金/秒</small></span></div>
+          <div class="stat"><span class="k">矿车</span><span class="v" id="hud-harv">0</span></div>
+          <div class="stat"><span class="k">剩余矿脉</span><span class="v" id="hud-nodes">9</span></div>
+          <div class="stat"><span class="k">电力 供/耗</span><span class="v" id="hud-power">100/50</span></div>
+          <div class="stat"><span class="k">人口</span><span class="v" id="hud-pop">4/100</span></div>
+        </div>
+        <div class="warnbar hidden" id="hud-powerwarn">电力不足：生产与建造速度 45%</div>
+        <div class="tabs">
+          <button class="tab active" data-tab="unit">单位</button>
+          <button class="tab" data-tab="build">建筑防御</button>
+        </div>
+        <div class="cards" id="cards"></div>
+        <div class="queue">
+          <div class="queue-head"><span>生产队列</span><span id="queue-count">0 / 8</span></div>
+          <div id="queue-body"><div class="qempty">空闲</div></div>
+        </div>
+        <div class="selinfo" id="selinfo">
+          <div class="si-kind">未选中</div>
+          <div class="si-name">选择单位或建筑查看属性</div>
+        </div>
+      </aside>
+    </div>
+    <div id="result-layer" class="overlay hidden">
+      <div class="result-card">
+        <h2 id="result-title">胜利</h2>
+        <div class="result-sub" id="result-sub">MISSION COMPLETE</div>
+        <div class="result-stats" id="result-stats"></div>
+        <div class="result-actions">
+          <button class="btn-primary" id="btn-again">再开一局</button>
+          <button class="btn-ghost" id="btn-tomenu">返回主菜单</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <pre id="testlog" class="hidden"></pre>
+</div>
+
+<script>
+'use strict';
+/* ============================================================================
+ * RA2_X 战斗原型（单文件）
+ * 结构：数据表 → 状态 → 系统（经济 / 生产 / 战斗 / AI / 寻路） → 渲染 → 输入
+ *      → HUD → 菜单 → 自检
+ * ========================================================================= */
+/* ============================================================================
+ * 一、数据表
+ * 全部数值直接取自「游戏设计概要」v1.1 第 3 / 4 / 5 节与「资产清单」，
+ * 代码中不再做任何系数换算（HP / 移速存的都是终值）。
+ * ========================================================================= */
+
+/* 世界尺寸：128 × 72 米 = 16:9，与战场容器等比，做整体视图不滚屏 */
+var WORLD_W = 128;
+var WORLD_H = 72;
+var WORLD_CX = WORLD_W / 2;
+var WORLD_CY = WORLD_H / 2;
+
+/* 规则常量 */
+var POP_CAP = 100;            /* 人口上限 */
+var QUEUE_CAP = 8;            /* 生产队列上限 */
+var POWER_PENALTY = 0.45;     /* 断电时速度系数 */
+var HARVEST_CAP = 600;        /* 矿车满仓 */
+var UNLOAD_TIME = 2.0;        /* 卸货停留（入账立即发生） */
+var REPAIR_RATE = 40;         /* 工程师每秒维修 HP */
+var CAPTURE_TIME = 3.0;       /* 中立资产占领耗时 */
+var BRIDGE_REPAIR_TIME = 5.0; /* 桥梁修复耗时 */
+var AI_TICK = 0.35;           /* AI 决策间隔 */
+var VICTORY_CHECK = 0.25;     /* 胜负检查间隔 */
+var MAX_DT = 0.05;            /* 单帧 dt 上限 */
+var BUNKER_RANGE = 6.5;       /* 补充假设：机枪堡射程 */
+var BUNKER_INTERVAL = 0.8;    /* 补充假设：机枪堡射击间隔 */
+var GRID_SNAP = 2;            /* 建筑吸附网格（米） */
+var PATH_BUDGET = 4;          /* 每逻辑帧最多执行的 A* 次数（其余单位顺延到下一帧，避免单帧尖峰） */
+var PATH_TICK_MS = 6;         /* 单帧寻路时间上限（毫秒）：超了就不再给新路径，剩余单位顺延 */
+
+/* 阵营定义（代表色用于菜单，战场染色用于单位） */
+var FACTIONS = {
+  CN: {id:'CN', name:'中国',   en:'CHINA',         rep:'#C8392B', battle:'#E8A33D',
+       hpMul:1.00, spdMul:1.00, desc:'均衡，性价比高'},
+  US: {id:'US', name:'美国',   en:'USA',           rep:'#3C6FB4', battle:'#4A90D9',
+       hpMul:0.95, spdMul:1.05, desc:'单价高，单兵素质强'},
+  RU: {id:'RU', name:'俄罗斯', en:'RUSSIA',        rep:'#8B5AA4', battle:'#D9433C',
+       hpMul:1.15, spdMul:0.95, desc:'重装，火力猛'},
+  GEN:{id:'GEN',name:'通用',   en:'GENERIC',       rep:'#96918A', battle:'#B8B3AA',
+       hpMul:1.00, spdMul:1.00, desc:'三阵营共用'}
+};
+var FACTION_IDS = ['CN', 'US', 'RU'];
+
+/* 定位中文名 */
+var ROLE_NAME = {
+  INF_BASE:'基础步兵', ENGINEER:'工程师', INF_SPEC:'特种兵',
+  MBT:'主战坦克', LT:'轻型坦克', IFV:'步战车', HARVESTER:'采矿车',
+  CENTER:'建造中心', BARRACKS:'兵营', FACTORY:'战车工厂', RADAR:'雷达',
+  REFINERY:'矿石精炼厂', POWER:'火力发电厂', NUCLEAR:'核能发电厂',
+  BUNKER:'机枪堡', WALL:'城墙', CIVIL:'民用建筑群', OIL:'油井', BRIDGE:'桥梁控制站'
+};
+
+/* ---- 42 项资产表（CN 11 / US 11 / RU 11 / GEN 9） ---- */
+var ASSET_LIST = [
+  /* ===== 中国 CN（11） ===== */
+  {code:'CN_INF_001', name:'解放军',   faction:'CN', cat:'inf', role:'INF_BASE', cost:100,  dmg:12, hp:125, speed:3.5,  range:5.0, interval:0.80, pop:1, buildTime:1, prod:'BARRACKS', radius:0.4, glyph:'兵', weapon:'rifle'},
+  {code:'CN_INF_002', name:'工程师',   faction:'CN', cat:'inf', role:'ENGINEER', cost:400,  dmg:0,  hp:90,  speed:3.5,  range:0,   interval:0,    pop:1, buildTime:2, prod:'BARRACKS', radius:0.4, glyph:'工', weapon:'none'},
+  {code:'CN_INF_003', name:'南国利剑', faction:'CN', cat:'inf', role:'INF_SPEC', cost:1200, dmg:55, hp:220, speed:3.5,  range:6.0, interval:0.50, pop:1, buildTime:5, prod:'BARRACKS', radius:0.4, glyph:'特', weapon:'rifle'},
+  {code:'CN_VEH_001', name:'99 式',    faction:'CN', cat:'veh', role:'MBT',      cost:900,  dmg:70, hp:600, speed:4.0,  range:6.5, interval:1.20, pop:2, buildTime:4, prod:'FACTORY',  radius:1.2, glyph:'坦', weapon:'cannon'},
+  {code:'CN_VEH_002', name:'96 式',    faction:'CN', cat:'veh', role:'LT',       cost:700,  dmg:55, hp:450, speed:4.6,  range:6.0, interval:1.00, pop:2, buildTime:4, prod:'FACTORY',  radius:1.2, glyph:'轻', weapon:'cannon'},
+  {code:'CN_VEH_003', name:'ZBD-04',   faction:'CN', cat:'veh', role:'IFV',      cost:800,  dmg:45, hp:380, speed:5.0,  range:5.5, interval:0.80, pop:2, buildTime:4, prod:'FACTORY',  radius:1.2, glyph:'步', weapon:'cannon'},
+  {code:'CN_BLD_001', name:'兵营',     faction:'CN', cat:'bld', role:'BARRACKS', cost:500,  hp:800,  drain:20, supply:0,   buildTime:7, prereq:'CENTER',  radius:2.5, glyph:'营'},
+  {code:'CN_BLD_002', name:'战车工厂', faction:'CN', cat:'bld', role:'FACTORY',  cost:2000, hp:1000, drain:40, supply:0,   buildTime:7, prereq:'BARRACKS',radius:2.5, glyph:'厂'},
+  {code:'CN_BLD_004', name:'雷达',     faction:'CN', cat:'bld', role:'RADAR',    cost:1000, hp:800,  drain:30, supply:0,   buildTime:7, prereq:'FACTORY', radius:2.5, glyph:'雷'},
+  {code:'CN_DEF_001', name:'机枪堡',   faction:'CN', cat:'def', role:'BUNKER',   cost:400,  hp:600,  dmg:20, range:BUNKER_RANGE, interval:BUNKER_INTERVAL, drain:0, supply:0, buildTime:5, prereq:'BARRACKS', radius:2.5, glyph:'堡'},
+  {code:'CN_DEF_003', name:'城墙',     faction:'CN', cat:'def', role:'WALL',     cost:200,  hp:500,  dmg:0,  range:0, interval:0, drain:0, supply:0, buildTime:5, prereq:'BARRACKS', radius:2.0, glyph:'墙'},
+
+  /* ===== 美国 US（11） ===== */
+  {code:'US_INF_001', name:'美国大兵', faction:'US', cat:'inf', role:'INF_BASE', cost:200,  dmg:15, hp:119, speed:3.68, range:5.0, interval:0.80, pop:1, buildTime:1, prod:'BARRACKS', radius:0.4, glyph:'兵', weapon:'rifle'},
+  {code:'US_INF_002', name:'工程师',   faction:'US', cat:'inf', role:'ENGINEER', cost:500,  dmg:0,  hp:86,  speed:3.68, range:0,   interval:0,    pop:1, buildTime:2, prod:'BARRACKS', radius:0.4, glyph:'工', weapon:'none'},
+  {code:'US_INF_003', name:'海豹',     faction:'US', cat:'inf', role:'INF_SPEC', cost:1000, dmg:45, hp:209, speed:3.68, range:6.0, interval:0.50, pop:1, buildTime:5, prod:'BARRACKS', radius:0.4, glyph:'特', weapon:'rifle'},
+  {code:'US_VEH_001', name:'M1A2 艾布拉姆斯', faction:'US', cat:'veh', role:'MBT', cost:1000, dmg:80, hp:570, speed:4.2,  range:6.5, interval:1.20, pop:2, buildTime:4, prod:'FACTORY', radius:1.2, glyph:'坦', weapon:'cannon'},
+  {code:'US_VEH_002', name:'M10 布克', faction:'US', cat:'veh', role:'LT',       cost:750,  dmg:58, hp:428, speed:4.83, range:6.0, interval:1.00, pop:2, buildTime:4, prod:'FACTORY', radius:1.2, glyph:'轻', weapon:'cannon'},
+  {code:'US_VEH_003', name:'布雷德利', faction:'US', cat:'veh', role:'IFV',      cost:800,  dmg:45, hp:361, speed:5.25, range:5.5, interval:0.80, pop:2, buildTime:4, prod:'FACTORY', radius:1.2, glyph:'步', weapon:'cannon'},
+  {code:'US_BLD_001', name:'兵营',     faction:'US', cat:'bld', role:'BARRACKS', cost:500,  hp:800,  drain:20, supply:0, buildTime:7, prereq:'CENTER',  radius:2.5, glyph:'营'},
+  {code:'US_BLD_002', name:'战车工厂', faction:'US', cat:'bld', role:'FACTORY',  cost:2000, hp:1000, drain:40, supply:0, buildTime:7, prereq:'BARRACKS',radius:2.5, glyph:'厂'},
+  {code:'US_BLD_004', name:'雷达',     faction:'US', cat:'bld', role:'RADAR',    cost:1200, hp:800,  drain:30, supply:0, buildTime:7, prereq:'FACTORY', radius:2.5, glyph:'雷'},
+  {code:'US_DEF_001', name:'机枪堡',   faction:'US', cat:'def', role:'BUNKER',   cost:400,  hp:550,  dmg:20, range:BUNKER_RANGE, interval:BUNKER_INTERVAL, drain:0, supply:0, buildTime:5, prereq:'BARRACKS', radius:2.5, glyph:'堡'},
+  {code:'US_DEF_003', name:'城墙',     faction:'US', cat:'def', role:'WALL',     cost:200,  hp:500,  dmg:0, range:0, interval:0, drain:0, supply:0, buildTime:5, prereq:'BARRACKS', radius:2.0, glyph:'墙'},
+
+  /* ===== 俄罗斯 RU（11） ===== */
+  {code:'RU_INF_001', name:'俄罗斯战士', faction:'RU', cat:'inf', role:'INF_BASE', cost:100,  dmg:13, hp:144, speed:3.33, range:5.0, interval:0.80, pop:1, buildTime:1, prod:'BARRACKS', radius:0.4, glyph:'兵', weapon:'rifle'},
+  {code:'RU_INF_002', name:'工程师',     faction:'RU', cat:'inf', role:'ENGINEER', cost:500,  dmg:0,  hp:104, speed:3.33, range:0,   interval:0,    pop:1, buildTime:2, prod:'BARRACKS', radius:0.4, glyph:'工', weapon:'none'},
+  {code:'RU_INF_003', name:'格鲁乌',     faction:'RU', cat:'inf', role:'INF_SPEC', cost:1100, dmg:50, hp:253, speed:3.33, range:6.0, interval:0.50, pop:1, buildTime:5, prod:'BARRACKS', radius:0.4, glyph:'特', weapon:'rifle'},
+  {code:'RU_VEH_001', name:'T-90',       faction:'RU', cat:'veh', role:'MBT', cost:950,  dmg:75, hp:690, speed:3.8,  range:6.5, interval:1.20, pop:2, buildTime:4, prod:'FACTORY', radius:1.2, glyph:'坦', weapon:'cannon'},
+  {code:'RU_VEH_002', name:'T-72B3',     faction:'RU', cat:'veh', role:'LT',  cost:720,  dmg:56, hp:518, speed:4.37, range:6.0, interval:1.00, pop:2, buildTime:4, prod:'FACTORY', radius:1.2, glyph:'轻', weapon:'cannon'},
+  {code:'RU_VEH_003', name:'BMPT 终结者',faction:'RU', cat:'veh', role:'IFV', cost:1100, dmg:55, hp:437, speed:4.75, range:5.5, interval:0.80, pop:2, buildTime:4, prod:'FACTORY', radius:1.2, glyph:'步', weapon:'cannon'},
+  {code:'RU_BLD_001', name:'兵营',     faction:'RU', cat:'bld', role:'BARRACKS', cost:500,  hp:800,  drain:20, supply:0, buildTime:7, prereq:'CENTER',  radius:2.5, glyph:'营'},
+  {code:'RU_BLD_002', name:'战车工厂', faction:'RU', cat:'bld', role:'FACTORY',  cost:2000, hp:1100, drain:40, supply:0, buildTime:7, prereq:'BARRACKS',radius:2.5, glyph:'厂'},
+  {code:'RU_BLD_004', name:'雷达',     faction:'RU', cat:'bld', role:'RADAR',    cost:1000, hp:800,  drain:30, supply:0, buildTime:7, prereq:'FACTORY', radius:2.5, glyph:'雷'},
+  {code:'RU_DEF_001', name:'机枪堡',   faction:'RU', cat:'def', role:'BUNKER',   cost:450,  hp:650,  dmg:22, range:BUNKER_RANGE, interval:BUNKER_INTERVAL, drain:0, supply:0, buildTime:5, prereq:'BARRACKS', radius:2.5, glyph:'堡'},
+  {code:'RU_DEF_003', name:'城墙',     faction:'RU', cat:'def', role:'WALL',     cost:200,  hp:550,  dmg:0, range:0, interval:0, drain:0, supply:0, buildTime:5, prereq:'BARRACKS', radius:2.0, glyph:'墙'},
+
+  /* ===== 通用 GEN（9） ===== */
+  {code:'GEN_BLD_001', name:'建造中心',   faction:'GEN', cat:'bld', role:'CENTER',   cost:3000, hp:1500, drain:0, supply:0,   buildTime:0, prereq:null,    radius:2.5, glyph:'心', buildable:false},
+  {code:'GEN_BLD_002', name:'矿石精炼厂', faction:'GEN', cat:'bld', role:'REFINERY', cost:2000, hp:1000, drain:30, supply:0,  buildTime:7, prereq:'CENTER',  radius:2.5, glyph:'精', buildable:true},
+  {code:'GEN_BLD_004', name:'桥梁控制站', faction:'GEN', cat:'neu', role:'BRIDGE',   cost:1000, hp:600,  drain:0, supply:0,   buildTime:0, prereq:null,    radius:2.2, glyph:'桥', buildable:false},
+  {code:'GEN_BLD_005', name:'火力发电厂', faction:'GEN', cat:'bld', role:'POWER',    cost:800,  hp:750,  drain:0, supply:100, buildTime:7, prereq:'CENTER',  radius:2.5, glyph:'电', buildable:true},
+  {code:'GEN_BLD_006', name:'核能发电厂', faction:'GEN', cat:'bld', role:'NUCLEAR',  cost:2000, hp:900,  drain:0, supply:250, buildTime:7, prereq:'RADAR',   radius:2.5, glyph:'核', buildable:true},
+  {code:'GEN_VEH_001', name:'采矿车',     faction:'GEN', cat:'veh', role:'HARVESTER',cost:1400, hp:400,  dmg:0, range:0, interval:0, pop:1, buildTime:4, prod:'FACTORY', radius:1.2, glyph:'矿', weapon:'none', cargo:HARVEST_CAP, speed:3.0},
+  {code:'GEN_NEU_001', name:'民用建筑群', faction:'GEN', cat:'neu', role:'CIVIL',    cost:-1, hp:800, radius:2.2, glyph:'民', garrison:5},
+  {code:'GEN_NEU_002', name:'油井',       faction:'GEN', cat:'neu', role:'OIL',      cost:-1, hp:500, radius:2.2, glyph:'油'},
+  {code:'GEN_FX_001',  name:'通用爆炸特效包', faction:'GEN', cat:'fx', role:'FX',   cost:-1, hp:-1, radius:0, glyph:'爆'}
+];
+
+/* 索引与分类列表 */
+var ASSETS = {};
+var FACTION_ASSETS = {CN:{inf:[],veh:[],bld:[],def:[]}, US:{inf:[],veh:[],bld:[],def:[]}, RU:{inf:[],veh:[],bld:[],def:[]}, GEN:{inf:[],veh:[],bld:[],def:[],neu:[],fx:[]}};
+(function indexAssets () {
+  for (var i = 0; i < ASSET_LIST.length; i++) {
+    var a = ASSET_LIST[i];
+    ASSETS[a.code] = a;
+    var bucket = FACTION_ASSETS[a.faction];
+    if (!bucket[a.cat]) bucket[a.cat] = [];
+    bucket[a.cat].push(a);
+  }
+})();
+
+/** 按定位取某阵营（或通用）资产编号 */
+function codeForRole (faction, role) {
+  for (var i = 0; i < ASSET_LIST.length; i++) {
+    var a = ASSET_LIST[i];
+    if (a.role === role && (a.faction === faction || a.faction === 'GEN')) return a.code;
+  }
+  return null;
+}
+
+/* 资源点配置 */
+var ORE_TYPES = {
+  gold: {key:'gold', name:'黄金矿脉', rate:15, total:6500, color:'#E0B04A', dim:'#6B5526'},
+  gem:  {key:'gem',  name:'宝石矿脉', rate:25, total:5000, color:'#5FD6C8', dim:'#2A5C57'},
+  oil:  {key:'oil',  name:'油田',     rate:10, total:3500, color:'#3E9A63', dim:'#1F4A32'}
+};
+
+/* ---- 地图定义：1 张「鎏金河谷」；矿脉 9 片（4 金 / 3 宝 / 2 油）---- */
+var MAPS = {
+  gilded: {
+    id:'gilded', name:'鎏金河谷', en:'GILDED VALLEY',
+    desc:'河谷自北向南纵贯全图，两座桥连接东西两岸。双方基地隔水对峙，中段山脊下的矿脉带与河心岛是必争之地。',
+    bases:{ player:{x:16,y:36}, enemy:{x:112,y:36} },
+    /* 河谷（装饰层）：纵向水面带 + 两侧河滩宽度 */
+    river:{ x:56, w:16, bank:3 },
+    /* 两座桥：北桥常通，南桥由桥梁控制站管辖（可摧毁 / 工程师修复） */
+    bridges:[{x:56,y:10,w:16,h:8},{x:56,y:54,w:16,h:8}],
+    /* 河心岛：中线宝石矿脉所在地 */
+    island:{ x:64, y:36, r:7 },
+    /* 玩家半场 2 金 + 1 宝 + 1 油；敌方半场中心点对称；中线 1 宝（河中岛上） */
+    nodes:[
+      {type:'gold', x:30,  y:52}, {type:'gold', x:36,  y:18},
+      {type:'gem',  x:24,  y:20}, {type:'oil',  x:44,  y:58},
+      {type:'gold', x:98,  y:20}, {type:'gold', x:92,  y:54},
+      {type:'gem',  x:104, y:52}, {type:'oil',  x:84,  y:14},
+      {type:'gem',  x:64,  y:36}
+    ],
+    neutrals:[
+      {role:'CIVIL', x:48, y:14}, {role:'CIVIL', x:80, y:58},
+      {role:'OIL',   x:46, y:48}, {role:'OIL',   x:82, y:24},
+      {role:'BRIDGE',x:64, y:58}
+    ],
+    bridge:{ x:56, y:54, w:16, h:8 },
+    roads:[{x:0,y:34,w:128,h:4},{x:52,y:0,w:3,h:72},{x:73,y:0,w:3,h:72}]
+  }
+};
+
+/** 默认地图 id（地图只有一张时随数据自动取值，避免散落硬编码） */
+var DEFAULT_MAP = 'gilded';
+function defaultMapId () { return MAPS[DEFAULT_MAP] ? DEFAULT_MAP : Object.keys(MAPS)[0]; }
+function getMap (id) { return MAPS[id] || MAPS[defaultMapId()]; }
+
+/* ============================================================================
+ * 二、工具函数
+ * ========================================================================= */
+function clamp (v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+function dist2 (a, b) { var dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); }
+function dist2sq (a, b) { var dx = a.x - b.x, dy = a.y - b.y; return dx * dx + dy * dy; }
+function randRange (a, b) { return a + Math.random() * (b - a); }
+function round2 (v) { return Math.round(v * 100) / 100; }
+function fmtInt (v) { return String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+function fmtTime (sec) {
+  var s = Math.max(0, Math.floor(sec));
+  var mm = Math.floor(s / 60), ss = s % 60;
+  return (mm < 10 ? '0' : '') + mm + ':' + (ss < 10 ? '0' : '') + ss;
+}
+/** 颜色明暗调整（amt > 0 提亮，< 0 压暗） */
+function shade (hex, amt) {
+  var n = parseInt(hex.slice(1), 16);
+  var r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  if (amt >= 0) {
+    r = Math.round(r + (255 - r) * amt); g = Math.round(g + (255 - g) * amt); b = Math.round(b + (255 - b) * amt);
+  } else {
+    r = Math.round(r * (1 + amt)); g = Math.round(g * (1 + amt)); b = Math.round(b * (1 + amt));
+  }
+  return 'rgb(' + r + ',' + g + ',' + b + ')';
+}
+function rgba (hex, a) {
+  var n = parseInt(hex.slice(1), 16);
+  return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+}
+
+/* ============================================================================
+ * 三、对局状态构造
+ * ========================================================================= */
+
+/** 创建一局（纯逻辑，不触碰 DOM，便于自检复用） */
+function createMatch (config) {
+  var cfg = {
+    player: config.player || 'CN',
+    enemy: config.enemy || 'RU',
+    map: config.map || defaultMapId(),
+    money: (config.money == null ? 10000 : config.money)
+  };
+  if (cfg.player === cfg.enemy) cfg.enemy = otherFaction(cfg.player);
+
+  var m = {
+    cfg: cfg,
+    mapId: cfg.map,
+    mapName: getMap(cfg.map).name,
+    time: 0,
+    over: false,
+    winner: null,
+    paused: false,
+    units: [],
+    buildings: [],
+    neutrals: [],
+    nodes: [],
+    effects: [],
+    players: {
+      player: makePlayerState('player', cfg.player, cfg.money),
+      enemy: makePlayerState('enemy', cfg.enemy, cfg.money)
+    },
+    ai: {tick:0, gatherAt:0, waveTimer:30, waveSize:3, producedCount:0},
+    grid: null,
+    gridDirty: true,
+    mapBridge: getMap(cfg.map).bridge,
+    nextId: 1,
+    victoryTimer: 0
+  };
+  buildMap(m);
+  return m;
+}
+
+function makePlayerState (side, faction, money) {
+  return {
+    side: side, faction: faction, money: money,
+    queue: [], income: [], totalMined: 0, totalOil: 0,
+    stats: {kills:0, losses:0}, isAI: side === 'enemy'
+  };
+}
+
+function otherFaction (f) {
+  var pool = FACTION_IDS.filter(function (x) { return x !== f; });
+  return pool[0];
+}
+
+function buildMap (m) {
+  var map = getMap(m.mapId);
+  for (var i = 0; i < map.nodes.length; i++) {
+    m.nodes.push(makeNode(m, map.nodes[i].type, map.nodes[i].x, map.nodes[i].y));
+  }
+  for (var j = 0; j < map.neutrals.length; j++) {
+    m.neutrals.push(makeNeutral(m, map.neutrals[j].role, map.neutrals[j].x, map.neutrals[j].y));
+  }
+  spawnBase(m, 'player', map.bases.player);
+  spawnBase(m, 'enemy', map.bases.enemy);
+  m.grid = new Uint8Array(WORLD_W * WORLD_H);
+  m.gridDirty = true;
+  ensureGrid(m);
+}
+
+function makeNode (m, type, x, y) {
+  var t = ORE_TYPES[type];
+  return {
+    id: m.nextId++, kind:'node', type:type, name:t.name,
+    x:x, y:y, radius:3.0, amount:t.total, total:t.total, rate:t.rate
+  };
+}
+
+function makeNeutral (m, role, x, y) {
+  var code = codeForRole('GEN', role);
+  var def = ASSETS[code];
+  return {
+    id: m.nextId++, kind:'neutral', code:code, def:def, role:role,
+    x:x, y:y, hp:def.hp, maxHp:def.hp, radius:def.radius || 2.2,
+    owner:'none', captureProgress:0, capturer:null,
+    garrison:[], passable:true, repairProgress:0, dead:false
+  };
+}
+
+/** 生成一方基座：4 座建筑 + 4 名机动单位（敌方按中心点镜像） */
+function spawnBase (m, side, base) {
+  var mirror = side === 'enemy';
+  var faction = m.players[side].faction;
+  /* 敌方基地坐标已是玩家基地的中心点对称位置，这里只需反向铺开相对偏移 */
+  function MX (dx) { return mirror ? (base.x - dx) : (base.x + dx); }
+  function MY (dy) { return mirror ? (base.y - dy) : (base.y + dy); }
+
+  var layout = [
+    {role:'CENTER',   dx:0,  dy:0},
+    {role:'BARRACKS', dx:0,  dy:-9},
+    {role:'POWER',    dx:0,  dy:9},
+    {role:'REFINERY', dx:10, dy:0}
+  ];
+  for (var i = 0; i < layout.length; i++) {
+    var code = codeForRole(faction, layout[i].role);
+    addBuilding(m, side, code, MX(layout[i].dx), MY(layout[i].dy), true);
+  }
+  var ulayout = [
+    {role:'INF_BASE', dx:-6, dy:-4},
+    {role:'INF_BASE', dx:-6, dy:4},
+    {role:'ENGINEER', dx:-4, dy:0},
+    {role:'HARVESTER',dx:6,  dy:7}
+  ];
+  for (var j = 0; j < ulayout.length; j++) {
+    var ucode = codeForRole(faction, ulayout[j].role);
+    addUnit(m, side, ucode, MX(ulayout[j].dx), MY(ulayout[j].dy));
+  }
+}
+
+function addBuilding (m, side, code, x, y, done) {
+  var def = ASSETS[code];
+  var b = {
+    id: m.nextId++, kind:'building', side:side, faction:m.players[side].faction,
+    code:code, def:def, role:def.role, x:x, y:y,
+    hp:def.hp, maxHp:def.hp, radius:def.radius || 2.5,
+    done: !!done, buildTimer: done ? def.buildTime : 0, buildTotal: def.buildTime,
+    cooldown:0, target:null, dead:false
+  };
+  m.buildings.push(b);
+  m.gridDirty = true;
+  return b;
+}
+
+function addUnit (m, side, code, x, y) {
+  var def = ASSETS[code];
+  var u = {
+    id: m.nextId++, kind:'unit', side:side, faction:m.players[side].faction,
+    code:code, def:def, role:def.role, cat:def.cat,
+    x:x, y:y, hp:def.hp, maxHp:def.hp, radius:def.radius || 0.4,
+    speed:def.speed || 3, facing: side === 'player' ? -Math.PI / 2 : Math.PI / 2,
+    cooldown:0, target:null, order:null, path:null, pathIndex:0, moveGoal:null,
+    stuck:0, chaseTimer:0, dead:false,
+    /* 采矿车状态 */
+    hstate:'idle', cargo:0, nodeId:null, unloadTimer:0, noRefToast:false,
+    /* 工程师状态 */
+    capProgress:0
+  };
+  m.units.push(u);
+  return u;
+}
+
+/* ============================================================================
+ * 四、电力 / 人口 / 建筑树查询
+ * ========================================================================= */
+
+/** 速度系数：断电（耗电 > 供电）时 0.45 */
+function powerSpeedFactor (drain, supply) {
+  return drain > supply ? POWER_PENALTY : 1;
+}
+
+function computePower (m, side) {
+  var supply = 0, drain = 0;
+  for (var i = 0; i < m.buildings.length; i++) {
+    var b = m.buildings[i];
+    if (b.side !== side || !b.done || b.hp <= 0) continue;
+    supply += b.def.supply || 0;
+    drain += b.def.drain || 0;
+  }
+  return {supply:supply, drain:drain, net:supply - drain};
+}
+
+function speedFactor (m, side) {
+  var pw = computePower(m, side);
+  return powerSpeedFactor(pw.drain, pw.supply);
+}
+
+function getPop (m, side) {
+  var n = 0;
+  for (var i = 0; i < m.units.length; i++) {
+    var u = m.units[i];
+    if (u.side === side && u.hp > 0) n += u.def.pop || 0;
+  }
+  return n;
+}
+
+function hasRole (m, side, role) {
+  if (!role) return true;
+  for (var i = 0; i < m.buildings.length; i++) {
+    var b = m.buildings[i];
+    if (b.side === side && b.role === role && b.done && b.hp > 0) return true;
+  }
+  return false;
+}
+
+function countUnits (m, side, role) {
+  var n = 0;
+  for (var i = 0; i < m.units.length; i++) {
+    var u = m.units[i];
+    if (u.side === side && u.def.role === role && u.hp > 0) n += 1;
+  }
+  return n;
+}
+
+/** 含施工中的同类建筑（AI 用它避免重复下单） */
+function hasRolePending (m, side, role) {
+  if (!role) return true;
+  for (var i = 0; i < m.buildings.length; i++) {
+    var b = m.buildings[i];
+    if (b.side === side && b.role === role && b.hp > 0) return true;
+  }
+  return false;
+}
+
+/** 前置缺失的定位名（用于卡片提示） */
+function missingPrereq (m, side, def) {
+  if (!def.prereq) return null;
+  return hasRole(m, side, def.prereq) ? null : ROLE_NAME[def.prereq];
+}
+
+/* ============================================================================
+ * 五、寻路：1 米网格 + A*
+ * ========================================================================= */
+var GW = WORLD_W;
+var GH = WORLD_H;
+var _gScore = new Float32Array(GW * GH);
+var _cameFrom = new Int32Array(GW * GH);
+var _closed = new Uint8Array(GW * GH);
+var _fScore = new Float32Array(GW * GH);
+
+function cellIdx (cx, cy) { return cy * GW + cx; }
+
+/** 标记圆形脚印为阻挡 */
+function markFootprint (g, x, y, r) {
+  var x0 = Math.floor(x - r), x1 = Math.ceil(x + r);
+  var y0 = Math.floor(y - r), y1 = Math.ceil(y + r);
+  for (var cy = y0; cy <= y1; cy++) {
+    for (var cx = x0; cx <= x1; cx++) {
+      if (cx < 0 || cy < 0 || cx >= GW || cy >= GH) continue;
+      var dx = cx + 0.5 - x, dy = cy + 0.5 - y;
+      if (dx * dx + dy * dy <= r * r) g[cy * GW + cx] = 1;
+    }
+  }
+}
+
+function markRect (g, rect) {
+  var x0 = clamp(Math.floor(rect.x), 0, GW - 1);
+  var x1 = clamp(Math.ceil(rect.x + rect.w) - 1, 0, GW - 1);
+  var y0 = clamp(Math.floor(rect.y), 0, GH - 1);
+  var y1 = clamp(Math.ceil(rect.y + rect.h) - 1, 0, GH - 1);
+  for (var cy = y0; cy <= y1; cy++) {
+    for (var cx = x0; cx <= x1; cx++) g[cy * GW + cx] = 1;
+  }
+}
+
+/** 重建阻挡网格（建筑完工 / 被摧毁 / 桥梁状态变化时置脏） */
+function ensureGrid (m) {
+  if (!m.gridDirty && m.grid) return;
+  var g = m.grid || new Uint8Array(GW * GH);
+  g.fill(0);
+  var i, b, n;
+  for (i = 0; i < m.buildings.length; i++) {
+    b = m.buildings[i];
+    if (!b.done || b.hp <= 0) continue;
+    /* 城墙脚印取 1.65 米：按 2 米网格连续铺设时能真正封死通路 */
+    markFootprint(g, b.x, b.y, b.role === 'WALL' ? 1.65 : 2.1);
+  }
+  for (i = 0; i < m.neutrals.length; i++) {
+    n = m.neutrals[i];
+    if (n.hp <= 0 && n.role !== 'BRIDGE') continue;
+    if (n.role === 'BRIDGE') {
+      if (!n.passable) markRect(g, m.mapBridge);
+      markFootprint(g, n.x, n.y, 2.1);
+      continue;
+    }
+    markFootprint(g, n.x, n.y, 2.1);
+  }
+  m.grid = g;
+  m.gridDirty = false;
+  m.gridVersion = (m.gridVersion || 0) + 1; /* 供落位提示等缓存失效使用 */
+}
+
+/** 世界坐标是否落在阻挡格内 */
+function isCellBlocked (m, x, y) {
+  ensureGrid(m);
+  var cx = Math.floor(x), cy = Math.floor(y);
+  if (cx < 0 || cy < 0 || cx >= GW || cy >= GH) return true;
+  return m.grid[cy * GW + cx] === 1;
+}
+
+/** 在目标附近找最近的可通行格 */
+function nearestOpenCell (g, cx, cy) {
+  if (!g[cellIdx(cx, cy)]) return {x:cx, y:cy};
+  for (var r = 1; r <= 14; r++) {
+    for (var dy = -r; dy <= r; dy++) {
+      for (var dx = -r; dx <= r; dx++) {
+        if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
+        var nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
+        if (!g[cellIdx(nx, ny)]) return {x:nx, y:ny};
+      }
+    }
+  }
+  return null;
+}
+
+/* 极简二叉堆（按 f 值） */
+function Heap () { this.ids = []; this.vals = []; }
+Heap.prototype.push = function (id, v) {
+  var ids = this.ids, vals = this.vals;
+  ids.push(id); vals.push(v);
+  var i = ids.length - 1;
+  while (i > 0) {
+    var p = (i - 1) >> 1;
+    if (vals[p] <= vals[i]) break;
+    var ti = ids[p], tv = vals[p];
+    ids[p] = ids[i]; vals[p] = vals[i];
+    ids[i] = ti; vals[i] = tv;
+    i = p;
+  }
+};
+Heap.prototype.pop = function () {
+  var ids = this.ids, vals = this.vals;
+  var top = ids[0];
+  var lastI = ids.pop(), lastV = vals.pop();
+  if (ids.length > 0) {
+    ids[0] = lastI; vals[0] = lastV;
+    var i = 0, n = ids.length;
+    for (;;) {
+      var l = i * 2 + 1, r = l + 1, s = i;
+      if (l < n && vals[l] < vals[s]) s = l;
+      if (r < n && vals[r] < vals[s]) s = r;
+      if (s === i) break;
+      var ti = ids[s], tv = vals[s];
+      ids[s] = ids[i]; vals[s] = vals[i];
+      ids[i] = ti; vals[i] = tv;
+      i = s;
+    }
+  }
+  return top;
+};
+Heap.prototype.size = function () { return this.ids.length; };
+
+/**
+ * A* 寻路，返回世界坐标点数组（不含起点格），无路可走返回 null
+ */
+function findPath (m, sx, sy, gx, gy) {
+  ensureGrid(m);
+  var g = m.grid;
+  var s = {x:clamp(Math.floor(sx), 0, GW - 1), y:clamp(Math.floor(sy), 0, GH - 1)};
+  var t = {x:clamp(Math.floor(gx), 0, GW - 1), y:clamp(Math.floor(gy), 0, GH - 1)};
+  if (g[cellIdx(t.x, t.y)] === 1) {
+    var alt = nearestOpenCell(g, t.x, t.y);
+    if (!alt) return null;
+    t = alt;
+  }
+  var startI = cellIdx(s.x, s.y), goalI = cellIdx(t.x, t.y);
+  if (startI === goalI) return [{x:gx, y:gy}];
+
+  _gScore.fill(Infinity);
+  _cameFrom.fill(-1);
+  _closed.fill(0);
+  _fScore.fill(Infinity);
+  _gScore[startI] = 0;
+  _fScore[startI] = 0;
+  var open = new Heap();
+  open.push(startI, 0);
+  var found = false, guard = 0;
+  var DIRS = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+  while (open.size() > 0 && guard++ < 20000) {
+    var cur = open.pop();
+    if (cur === goalI) { found = true; break; }
+    if (_closed[cur]) continue;
+    _closed[cur] = 1;
+    var cx = cur % GW, cy = (cur - cx) / GW;
+    for (var d = 0; d < 8; d++) {
+      var nx = cx + DIRS[d][0], ny = cy + DIRS[d][1];
+      if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
+      var ni = ny * GW + nx;
+      if (g[ni] === 1) continue;
+      /* 斜向不允许穿角 */
+      if (DIRS[d][0] !== 0 && DIRS[d][1] !== 0) {
+        if (g[cy * GW + nx] === 1 || g[ny * GW + cx] === 1) continue;
+      }
+      var step = (DIRS[d][0] !== 0 && DIRS[d][1] !== 0) ? 1.41421356 : 1;
+      var ng = _gScore[cur] + step;
+      if (ng >= _gScore[ni]) continue;
+      _gScore[ni] = ng;
+      _cameFrom[ni] = cur;
+      var dxg = Math.abs(nx - t.x), dyg = Math.abs(ny - t.y);
+      var h = (dxg + dyg) + (1.41421356 - 2) * Math.min(dxg, dyg);
+      _fScore[ni] = ng + h;
+      open.push(ni, _fScore[ni]);
+    }
+  }
+  if (!found) return null;
+
+  /* 回溯 */
+  var cells = [];
+  var walk = goalI;
+  while (walk !== -1 && walk !== startI) {
+    cells.push(walk);
+    walk = _cameFrom[walk];
+  }
+  cells.reverse();
+  var path = [];
+  for (var i = 0; i < cells.length; i++) {
+    var ci = cells[i];
+    var px = ci % GW, py = (ci - px) / GW;
+    path.push({x: px + 0.5, y: py + 0.5});
+  }
+  if (path.length > 0) path[path.length - 1] = {x:gx, y:gy};
+  return path;
+}
+
+/* ============================================================================
+ * 六、单位移动与战斗
+ * ========================================================================= */
+
+/** 高精度时钟（寻路限流用） */
+function nowMs () {
+  if (typeof performance !== 'undefined' && performance && typeof performance.now === 'function') return performance.now();
+  return Date.now();
+}
+
+/** 消耗一次寻路配额；配额用完 / 本帧寻路耗时超限时返回 false，本帧不再跑 A*。
+ *  始终保证每帧至少放行 1 次，避免"整帧本来就慢 → 谁都不许寻路"的死循环。 */
+function spendPathBudget (m) {
+  if (m.pathBudget == null || m.pathBudget > PATH_BUDGET) m.pathBudget = PATH_BUDGET;
+  if (m.pathBudget <= 0) return false;
+  if (m.pathBudget < PATH_BUDGET && m.pathClock && nowMs() - m.pathClock > PATH_TICK_MS) return false;
+  m.pathBudget -= 1;
+  return true;
+}
+
+/** 设定移动目标（内部重算路径，失败时按城墙规则处理） */
+function setMoveGoal (m, u, gx, gy) {
+  u.moveGoal = {x:gx, y:gy};
+  /* 限流：本帧配额用尽时保留惯性（沿旧路径前进，无路径则直线滑行），下一帧再排队求路。
+     单帧 A* 次数被钉死，90 单位场景也不会出现 30ms 的尖峰。 */
+  if (!spendPathBudget(m)) {
+    u.repathCd = 0.1;
+    if (!u.path || u.pathIndex >= u.path.length) {
+      u.path = [{x:gx, y:gy}];
+      u.pathIndex = 0;
+    }
+    return;
+  }
+  u.pathIndex = 0;
+  u.path = findPath(m, u.x, u.y, gx, gy);
+  if (!u.path) {
+    u.path = [];
+    onPathFail(m, u, gx, gy);
+  }
+}
+
+/** 沿路径前进，返回 true 表示到达或放弃 */
+function followPath (m, u, dt) {
+  if (!u.path || u.pathIndex >= u.path.length) return true;
+  var guard = 0;
+  while (u.pathIndex < u.path.length) {
+    var wp = u.path[u.pathIndex];
+    var dx = wp.x - u.x, dy = wp.y - u.y;
+    var d = Math.sqrt(dx * dx + dy * dy);
+    if (d < 0.28) { u.pathIndex++; continue; }
+    var step = Math.min(u.speed * dt, d);
+    var nx = u.x + (dx / d) * step;
+    var ny = u.y + (dy / d) * step;
+    var moved = false;
+    if (!isCellBlocked(m, nx, u.y)) { u.x = nx; moved = true; }
+    if (!isCellBlocked(m, u.x, ny)) { u.y = ny; moved = true; }
+    if (!moved) {
+      u.stuck += dt;
+      if (u.stuck > 0.6) { u.path = null; u.pathIndex = 0; u.stuck = 0; return true; }
+    } else {
+      u.stuck = 0;
+      if (Math.abs(dx) + Math.abs(dy) > 0.001) u.facing = Math.atan2(dy, dx);
+    }
+    return false;
+  }
+  return true;
+}
+
+/** 单点移动（用于追击 / 采矿），带重算节流，避免每帧跑 A* */
+function moveTowards (m, u, gx, gy, dt) {
+  var need = (!u.path || u.pathIndex >= u.path.length);
+  if (need) {
+    var goalChanged = !u.moveGoal || dist2sq(u.moveGoal, {x:gx, y:gy}) > 0.25;
+    u.repathCd = (u.repathCd || 0) - dt;
+    if (!goalChanged && u.repathCd > 0) return true;
+    u.repathCd = 0.5;
+    setMoveGoal(m, u, gx, gy);
+  }
+  return followPath(m, u, dt);
+}
+
+/** 路径失败：己方停在墙前提示，敌方改为攻击城墙 */
+function onPathFail (m, u, gx, gy) {
+  var wall = nearestWall(m, u.x, u.y, 16);
+  if (wall) {
+    if (u.side === 'player') {
+      toast('路径被城墙阻挡');
+      u.order = null;
+      return;
+    }
+    /* 敌方：改写为"攻击该城墙"。必须整单替换（含 type），
+       否则 updateUnit 会拿旧 move 订单把指令清空，撞墙单位原地罚站。 */
+    u.order = {type:'attack', target:wall};
+    u.target = wall;
+    /* 同时给一条直线趋近路径，先贴近到射程内再开火 */
+    u.path = [{x:wall.x, y:wall.y}];
+    u.pathIndex = 0;
+    u.repathCd = 0.5;
+    return;
+  }
+  /* 其它情况：退化为直线趋近 */
+  u.path = [{x:gx, y:gy}];
+  u.pathIndex = 0;
+}
+
+function nearestWall (m, x, y, maxDist) {
+  var best = null, bd = maxDist * maxDist;
+  for (var i = 0; i < m.buildings.length; i++) {
+    var b = m.buildings[i];
+    if (b.role !== 'WALL' || b.hp <= 0 || !b.done) continue;
+    var d = (b.x - x) * (b.x - x) + (b.y - y) * (b.y - y);
+    if (d < bd) { bd = d; best = b; }
+  }
+  return best;
+}
+
+/** 自动索敌：远程优先取最近的可攻击目标 */
+function findTarget (m, ent) {
+  var foe = ent.side === 'player' ? 'enemy' : 'player';
+  var range = ent.def.range || 0;
+  if (range <= 0) return null;
+  var aggro = range + (ent.kind === 'unit' ? 1.5 : 0);
+  var best = null, bd = 1e9;
+  var i, t, d;
+  for (i = 0; i < m.units.length; i++) {
+    t = m.units[i];
+    if (t.side !== foe || t.hp <= 0) continue;
+    d = dist2(ent, t) - t.radius;
+    if (d <= aggro && d < bd) { bd = d; best = t; }
+  }
+  if (ent.kind === 'unit') {
+    for (i = 0; i < m.buildings.length; i++) {
+      t = m.buildings[i];
+      if (t.side !== foe || t.hp <= 0) continue;
+      d = dist2(ent, t) - t.radius;
+      if (d <= aggro && d < bd) { bd = d; best = t; }
+    }
+    for (i = 0; i < m.neutrals.length; i++) {
+      t = m.neutrals[i];
+      if (t.role === 'BRIDGE') continue;
+      if (t.hp <= 0) continue;
+      if (t.owner === 'none' || t.owner === ent.side) continue;
+      d = dist2(ent, t) - t.radius;
+      if (d <= aggro && d < bd) { bd = d; best = t; }
+    }
+  }
+  return best;
+}
+
+function tryFire (m, a, t) {
+  if (!a.def.dmg || a.def.dmg <= 0) return false;
+  if (a.cooldown > 0) return false;
+  a.cooldown = a.def.interval || 1;
+  m.effects.push({
+    type:'tracer', x1:a.x, y1:a.y, x2:t.x, y2:t.y,
+    life:0.12, max:0.12, color: FACTIONS[a.faction] ? FACTIONS[a.faction].battle : '#E8A33D'
+  });
+  if (m.effects.length > 260) m.effects.splice(0, 80);
+  damageEntity(m, t, a.def.dmg, a);
+  return true;
+}
+
+/** 进入射程则开火，否则追近 */
+function engage (m, a, t, dt) {
+  var gap = dist2(a, t) - (t.radius || 0);
+  if (gap <= (a.def.range || 0)) {
+    if (a.path && a.path.length) { a.path = null; a.pathIndex = 0; }
+    tryFire(m, a, t);
+    return;
+  }
+  a.chaseTimer -= dt;
+  if (a.chaseTimer <= 0 || !a.path || a.pathIndex >= a.path.length) {
+    a.chaseTimer = 0.7;
+    setMoveGoal(m, a, t.x, t.y);
+  }
+  followPath(m, a, dt);
+}
+
+function damageEntity (m, t, dmg, src) {
+  if (!t || t.hp <= 0 || dmg <= 0) return;
+  t.hp -= dmg;
+  if (t.kind === 'neutral' && t.garrison && t.garrison.length > 0) {
+    /* 驻守单位承担一半伤害（驻守减伤 ×0.5） */
+    for (var i = t.garrison.length - 1; i >= 0; i--) {
+      var g = t.garrison[i];
+      g.hp -= dmg * 0.5;
+      if (g.hp <= 0) t.garrison.splice(i, 1);
+    }
+  }
+  if (t.hp <= 0) killEntity(m, t, src);
+}
+
+function killEntity (m, t, src) {
+  if (t.role === 'BRIDGE' && t.kind === 'neutral') {
+    /* 桥梁：摧毁后通行中断，但可被工程师修复，不在列表中移除 */
+    t.hp = 0;
+    t.passable = false;
+    t.repairProgress = 0;
+    m.gridDirty = true;
+    m.effects.push({type:'boom', x:t.x, y:t.y, r:3.2, life:0.5, max:0.5});
+    return;
+  }
+  t.hp = 0;
+  t.dead = true;
+  if (t.kind === 'unit' || t.kind === 'building') {
+    m.effects.push({type:'boom', x:t.x, y:t.y, r:(t.radius || 1) * 2.4, life:0.45, max:0.45});
+    if (m.effects.length > 260) m.effects.splice(0, 80);
+    if (src && src.side && m.players[src.side]) m.players[src.side].stats.kills += 1;
+    if (t.side && m.players[t.side]) m.players[t.side].stats.losses += 1;
+    if (t.kind === 'building') m.gridDirty = true;
+  } else if (t.kind === 'neutral') {
+    m.effects.push({type:'boom', x:t.x, y:t.y, r:3.0, life:0.45, max:0.45});
+    if (t.garrison) {
+      for (var i = 0; i < t.garrison.length; i++) {
+        if (m.players[t.garrison[i].side]) m.players[t.garrison[i].side].stats.losses += 1;
+      }
+      t.garrison.length = 0;
+    }
+    m.gridDirty = true;
+  }
+}
+
+/** 单位间简单避让（推挤） */
+function separateUnits (m) {
+  var list = m.units;
+  for (var i = 0; i < list.length; i++) {
+    var a = list[i];
+    if (a.hp <= 0) continue;
+    for (var j = i + 1; j < list.length; j++) {
+      var b = list[j];
+      if (b.hp <= 0) continue;
+      var dx = b.x - a.x, dy = b.y - a.y;
+      var d2 = dx * dx + dy * dy;
+      var minD = (a.radius + b.radius) * 0.92;
+      if (d2 < 1e-6 || d2 >= minD * minD) continue;
+      var d = Math.sqrt(d2);
+      var push = (minD - d) * 0.5;
+      var nx = dx / d, ny = dy / d;
+      var ax = a.x - nx * push, ay = a.y - ny * push;
+      var bx = b.x + nx * push, by = b.y + ny * push;
+      if (!isCellBlocked(m, ax, a.y)) a.x = ax;
+      if (!isCellBlocked(m, a.x, ay)) a.y = ay;
+      if (!isCellBlocked(m, bx, b.y)) b.x = bx;
+      if (!isCellBlocked(m, b.x, by)) b.y = by;
+    }
+  }
+  for (var k = 0; k < list.length; k++) {
+    list[k].x = clamp(list[k].x, 0.5, WORLD_W - 0.5);
+    list[k].y = clamp(list[k].y, 0.5, WORLD_H - 0.5);
+  }
+}
+
+/* ---------------------------- 单位 Tick ---------------------------- */
+function updateUnit (m, u, dt) {
+  if (u.hp <= 0) return;
+  if (u.cooldown > 0) u.cooldown -= dt;
+  if (u.role === 'HARVESTER') { updateHarvester(m, u, dt); return; }
+  if (u.role === 'ENGINEER') { updateEngineer(m, u, dt); return; }
+
+  var ord = u.order;
+  if (ord && ord.type === 'attack') {
+    var t = ord.target;
+    if (!t || t.hp <= 0) { u.order = null; u.target = null; }
+    else { u.target = t; engage(m, u, t, dt); return; }
+  }
+  if (ord && (ord.type === 'move' || ord.type === 'amove')) {
+    if (!u.path || u.pathIndex >= u.path.length) {
+      if (!u.path || u.path.length === 0) setMoveGoal(m, u, ord.x, ord.y);
+    }
+    var arrived = followPath(m, u, dt);
+    /* 订单可能在本帧内被改写（撞墙 → 转攻击城墙 / 路径失败 → 清空），
+       此时不能再按旧 ord 清理，否则同一 tick 内指令就被吃掉了。 */
+    if (u.order !== ord) return;
+    if (ord.type === 'amove') {
+      if (!u.target || u.target.hp <= 0) u.target = findTarget(m, u);
+      if (u.target) engage(m, u, u.target, dt);
+    }
+    if (arrived && (!u.target || ord.type === 'move')) { u.order = null; u.moveGoal = null; }
+    return;
+  }
+  /* 空闲：自动索敌 */
+  if (!u.target || u.target.hp <= 0) u.target = findTarget(m, u);
+  if (u.target) engage(m, u, u.target, dt);
+}
+
+/* ---------------------------- 采矿车 ---------------------------- */
+function findNearestRefinery (m, side, x, y) {
+  var best = null, bd = 1e9;
+  for (var i = 0; i < m.buildings.length; i++) {
+    var b = m.buildings[i];
+    if (b.side !== side || b.role !== 'REFINERY' || !b.done || b.hp <= 0) continue;
+    var d = (b.x - x) * (b.x - x) + (b.y - y) * (b.y - y);
+    if (d < bd) { bd = d; best = b; }
+  }
+  return best;
+}
+
+function getNode (m, id) {
+  for (var i = 0; i < m.nodes.length; i++) if (m.nodes[i].id === id) return m.nodes[i];
+  return null;
+}
+
+function pickNearestNode (m, u) {
+  var best = null, bd = 1e9;
+  for (var i = 0; i < m.nodes.length; i++) {
+    var n = m.nodes[i];
+    if (n.amount <= 0) continue;
+    var d = (n.x - u.x) * (n.x - u.x) + (n.y - u.y) * (n.y - u.y);
+    if (d < bd) { bd = d; best = n; }
+  }
+  return best;
+}
+
+function updateHarvester (m, u, dt) {
+  /* 玩家指令优先：指定采集 / 手动移动（手动移动会打断当前采集循环） */
+  var ord = u.order;
+  if (ord && ord.type === 'mine') {
+    u.nodeId = ord.nodeId;
+    u.hstate = 'toNode';
+    u.path = null;
+    u.order = null;
+    u.moveGoal = null;
+    return;
+  }
+  if (ord && ord.type === 'move') {
+    if (!u.path || u.path.length === 0) setMoveGoal(m, u, ord.x, ord.y);
+    if (followPath(m, u, dt)) {
+      u.order = null;
+      u.moveGoal = null;
+      u.hstate = 'idle';
+    }
+    return;
+  }
+
+  var node = u.nodeId ? getNode(m, u.nodeId) : null;
+  /* 满仓预检查：noRefinery（精炼厂全毁）必须排除在外，
+     否则每帧都会被拉回 toRefinery，而 toRefinery 立刻又因找不到精炼厂回到 noRefinery，
+     结果状态每帧抖动、noRefinery 的分支体（提示 + 原地待命）一次都执行不到。 */
+  if (u.cargo >= HARVEST_CAP &&
+      u.hstate !== 'toRefinery' && u.hstate !== 'unloading' && u.hstate !== 'noRefinery') {
+    u.hstate = 'toRefinery';
+    u.path = null;
+  }
+  switch (u.hstate) {
+    case 'idle': {
+      var n = pickNearestNode(m, u);
+      if (!n) { u.hstate = 'idle'; return; }
+      u.nodeId = n.id;
+      u.hstate = 'toNode';
+      u.path = null;
+      break;
+    }
+    case 'toNode': {
+      node = getNode(m, u.nodeId);
+      if (!node || node.amount <= 0) { u.hstate = 'idle'; u.nodeId = null; u.path = null; return; }
+      if (dist2(u, node) <= node.radius + 1.4) { u.hstate = 'mining'; u.path = null; break; }
+      moveTowards(m, u, node.x, node.y, dt);
+      break;
+    }
+    case 'mining': {
+      node = getNode(m, u.nodeId);
+      if (!node || node.amount <= 0) { u.hstate = 'idle'; u.nodeId = null; return; }
+      if (dist2(u, node) > node.radius + 2.0) { u.hstate = 'toNode'; u.path = null; return; }
+      var take = Math.min(node.rate * dt, node.amount, HARVEST_CAP - u.cargo);
+      node.amount -= take;
+      u.cargo += take;
+      m.players[u.side].totalMined += take; /* 采矿速率口径：按采出量计，不等卸货 */
+      if (u.cargo >= HARVEST_CAP) { u.hstate = 'toRefinery'; u.path = null; }
+      break;
+    }
+    case 'toRefinery': {
+      var ref = findNearestRefinery(m, u.side, u.x, u.y);
+      if (!ref) {
+        u.hstate = 'noRefinery';
+        u.path = null;
+        u.moveGoal = null;
+        u.noRefToast = false; /* 本次进入 noRefinery，允许提示一次 */
+        return;
+      }
+      if (dist2(u, ref) <= ref.radius + 1.8) {
+        /* 卸货立即入账，随后停留 2 秒 */
+        m.players[u.side].money += u.cargo;
+        m.players[u.side].income.push({t:m.time, amount:u.cargo});
+        u.cargo = 0;
+        u.hstate = 'unloading';
+        u.unloadTimer = UNLOAD_TIME;
+        u.path = null;
+        break;
+      }
+      moveTowards(m, u, ref.x, ref.y, dt);
+      break;
+    }
+    case 'unloading': {
+      u.unloadTimer -= dt;
+      if (u.unloadTimer <= 0) { u.hstate = 'toNode'; u.path = null; if (!u.nodeId) u.hstate = 'idle'; }
+      break;
+    }
+    case 'noRefinery': {
+      /* 精炼厂全毁：原地等待。只在进入该状态时提示一次，不刷屏也不抖动。
+         （旧版靠 waitTick 每 6 秒重复提示，而满仓预检查会覆盖状态导致提示根本没机会出现。） */
+      u.path = null;
+      u.moveGoal = null;
+      if (!u.noRefToast) {
+        u.noRefToast = true;
+        if (u.side === 'player') toast('精炼厂已全毁，采矿车待命（重建精炼厂后自动恢复）', true);
+      }
+      if (findNearestRefinery(m, u.side, u.x, u.y)) {
+        u.hstate = 'toRefinery';
+        u.noRefToast = false;
+      }
+      break;
+    }
+    default: u.hstate = 'idle';
+  }
+}
+
+/* ---------------------------- 工程师 ---------------------------- */
+function updateEngineer (m, u, dt) {
+  var ord = u.order;
+
+  if (ord && ord.type === 'capture') {
+    var t = ord.target;
+    if (!t || t.hp <= 0) { u.order = null; return; }
+    if (dist2(u, t) > t.radius + 1.6) {
+      setMoveGoal(m, u, t.x, t.y);
+      followPath(m, u, dt);
+      t.captureProgress = 0;
+      return;
+    }
+    u.path = null;
+    t.capturer = u.side;
+    t.captureProgress += dt;
+    if (t.captureProgress >= CAPTURE_TIME) {
+      t.owner = u.side;
+      t.captureProgress = 0;
+      t.capturer = null;
+      u.order = null;
+      if (u.side === 'player') toast('已占领' + (t.role === 'OIL' ? '油井（+10 金/秒）' : '民用建筑群'));
+      else toast('敌方占领了' + (t.role === 'OIL' ? '油井' : '民用建筑群'), true);
+    }
+    return;
+  }
+
+  if (ord && ord.type === 'repair') {
+    var b = ord.target;
+    if (!b || b.hp <= 0 || b.hp >= b.maxHp) { u.order = null; }
+    else if (dist2(u, b) > b.radius + 2.2) {
+      setMoveGoal(m, u, b.x, b.y);
+      followPath(m, u, dt);
+      return;
+    } else {
+      u.path = null;
+      b.hp = Math.min(b.maxHp, b.hp + REPAIR_RATE * dt);
+      return;
+    }
+  }
+
+  if (ord && ord.type === 'move') {
+    if (!u.path || u.pathIndex >= u.path.length) setMoveGoal(m, u, ord.x, ord.y);
+    if (followPath(m, u, dt)) { u.order = null; u.moveGoal = null; }
+    return;
+  }
+
+  /* 自动行为：维修受损己方建筑 */
+  var repairable = null, worst = 0.999;
+  for (var i = 0; i < m.buildings.length; i++) {
+    var bb = m.buildings[i];
+    if (bb.side !== u.side || !bb.done || bb.hp <= 0 || bb.hp >= bb.maxHp) continue;
+    if (dist2(u, bb) > bb.radius + 2.2) continue;
+    var r = bb.hp / bb.maxHp;
+    if (r < worst) { worst = r; repairable = bb; }
+  }
+  if (repairable) {
+    u.path = null;
+    repairable.hp = Math.min(repairable.maxHp, repairable.hp + REPAIR_RATE * dt);
+    return;
+  }
+  /* 自动行为：修复中断的桥梁 */
+  for (var j = 0; j < m.neutrals.length; j++) {
+    var n = m.neutrals[j];
+    if (n.role !== 'BRIDGE' || n.passable) continue;
+    if (dist2(u, n) > n.radius + 2.4) continue;
+    u.path = null;
+    n.repairProgress += dt;
+    if (u.side === 'player' && n.repairProgress > 0.2 && !n.repairToast) {
+      n.repairToast = true;
+      toast('工程师正在修复桥梁（5 秒）');
+    }
+    if (n.repairProgress >= BRIDGE_REPAIR_TIME) {
+      n.passable = true;
+      n.hp = n.maxHp;
+      n.repairProgress = 0;
+      n.repairToast = false;
+      m.gridDirty = true;
+      toast('桥梁已修复，通行恢复');
+    }
+    return;
+  }
+}
+
+/* ============================================================================
+ * 七、建筑 / 中立资产 Tick
+ * ========================================================================= */
+function updateBuildings (m, dt) {
+  for (var i = 0; i < m.buildings.length; i++) {
+    var b = m.buildings[i];
+    if (b.hp <= 0) continue;
+    if (!b.done) {
+      b.buildTimer += dt * speedFactor(m, b.side);
+      if (b.buildTimer >= b.buildTotal) {
+        b.done = true;
+        b.buildTimer = b.buildTotal;
+        m.gridDirty = true;
+      }
+      continue;
+    }
+    if (b.cooldown > 0) b.cooldown -= dt;
+    if (b.def.dmg > 0 && b.def.range > 0) {
+      if (!b.target || b.target.hp <= 0) b.target = findTarget(m, b);
+      if (b.target && dist2(b, b.target) - b.target.radius <= b.def.range) tryFire(m, b, b.target);
+    }
+  }
+}
+
+function updateNeutrals (m, dt) {
+  for (var i = 0; i < m.neutrals.length; i++) {
+    var n = m.neutrals[i];
+    if (n.role === 'BRIDGE') continue;
+    if (n.hp <= 0) continue;
+    if (n.captureProgress > 0) {
+      /* 占领中断则进度清零 */
+      var stillCapturing = false;
+      for (var j = 0; j < m.units.length; j++) {
+        var u = m.units[j];
+        if (u.side !== n.capturer || u.hp <= 0 || u.role !== 'ENGINEER') continue;
+        if (dist2(u, n) <= n.radius + 1.6) { stillCapturing = true; break; }
+      }
+      if (!stillCapturing) { n.captureProgress = 0; n.capturer = null; }
+    }
+  }
+}
+
+/* ============================================================================
+ * 八、经济 / 生产
+ * ========================================================================= */
+function updateEconomy (m, dt) {
+  for (var i = 0; i < m.neutrals.length; i++) {
+    var n = m.neutrals[i];
+    if (n.role !== 'OIL' || n.hp <= 0 || n.owner === 'none') continue;
+    var gain = 10 * dt;
+    m.players[n.owner].money += gain;
+    m.players[n.owner].totalOil += gain;
+  }
+  /* 清理 6 秒前的卸货记录（income[] 只保留脉冲式卸货事件，供调试/展示） */
+  for (var s in m.players) {
+    var p = m.players[s];
+    if (p.income.length > 400) p.income.splice(0, 200);
+    while (p.income.length > 0 && m.time - p.income[0].t > 6) p.income.shift();
+  }
+}
+
+/**
+ * HUD 收入速率（金/秒）口径 = (累计采出 + 累计油井收入) / 已进行时间（不足 20 秒按 20 秒算）。
+ * 为什么不用「最近 5 秒入账」：单矿车满仓 600 才卸一次货，脉冲式入账会让读数全程 0.0，
+ * 然后在卸货那一帧突跳到 120~260。累计均值既不会归零，也没有跳变，
+ * 且按"采出量"计（而不是按卸货计）能反映矿车当刻是否真的在干活。
+ */
+var RATE_MIN_SPAN = 20;
+function miningRate (m, side) {
+  var p = m.players[side];
+  var span = Math.max(RATE_MIN_SPAN, m.time);
+  return ((p.totalMined || 0) + (p.totalOil || 0)) / span;
+}
+
+function findProductionBuilding (m, side, role) {
+  var best = null, leastBusy = 1e9;
+  for (var i = 0; i < m.buildings.length; i++) {
+    var b = m.buildings[i];
+    if (b.side !== side || b.role !== role || !b.done || b.hp <= 0) continue;
+    var busy = 0;
+    for (var j = 0; j < m.units.length; j++) {
+      if (m.units[j].side === side && dist2(m.units[j], b) < 4) busy++;
+    }
+    if (busy < leastBusy) { leastBusy = busy; best = b; }
+  }
+  return best;
+}
+
+/** 入队（下单瞬间扣费，并按"当前人口 + 队列未产出人口 + 本次"预留人口上限） */
+function queueUnit (m, side, code, opts) {
+  opts = opts || {};
+  var def = ASSETS[code];
+  var p = m.players[side];
+  if (!def || !def.prod) return {ok:false, reason:'该资产不可训练'};
+  if (!hasRole(m, side, def.prod)) return {ok:false, reason:'缺少前置建筑：' + ROLE_NAME[def.prod]};
+  if (p.queue.length >= QUEUE_CAP) return {ok:false, reason:'生产队列已满（8）'};
+  if (p.money < def.cost) return {ok:false, reason:'资金不足（需 ' + def.cost + '，现有 ' + Math.floor(p.money) + '）'};
+  var pop = (opts.popOverride != null) ? opts.popOverride : getPop(m, side);
+  /* 人口预留：当前人口 + 队列中未产出单位人口 + 本次人口 <= 100，
+     否则连续点 8 个兵就能把人口顶到 103/100。 */
+  var reserved = 0;
+  for (var qi = 0; qi < p.queue.length; qi++) {
+    reserved += (p.queue[qi].def.pop || 0);
+  }
+  if (pop + reserved + (def.pop || 0) > POP_CAP) {
+    if (reserved === 0) {
+      return {ok:false, reason:'人口已满（' + pop + '/' + POP_CAP + '），无法继续训练'};
+    }
+    return {ok:false, reason:'人口不足（现 ' + pop + ' + 队列未产出 ' + reserved + ' + 本次 ' + (def.pop || 0) +
+      ' > ' + POP_CAP + '），无法继续训练'};
+  }
+  p.money -= def.cost;
+  p.queue.push({code:code, def:def, progress:0, buildTime:def.buildTime, started:false});
+  return {ok:true};
+}
+
+/** 取消未开工项：全额退款 */
+function cancelQueue (m, side, index) {
+  var p = m.players[side];
+  var item = p.queue[index];
+  if (!item) return {ok:false, reason:'队列项不存在'};
+  if (item.started) return {ok:false, reason:'已开工，取消不退款'};
+  p.queue.splice(index, 1);
+  p.money += item.def.cost;
+  return {ok:true};
+}
+
+function updateProduction (m, dt) {
+  for (var s in m.players) {
+    var p = m.players[s];
+    if (p.queue.length === 0) continue;
+    var item = p.queue[0];
+    if (!hasRole(m, s, item.def.prod)) continue; /* 生产建筑被毁，暂停 */
+    /* 开工前再校验一次人口：不足则阻塞队首，不扣费、不丢弃，等人口腾出后自动继续 */
+    if (getPop(m, s) + (item.def.pop || 0) > POP_CAP) {
+      if (!item.blocked) {
+        item.blocked = true;
+        if (!item.blockWarned) {
+          item.blockWarned = true;
+          if (s === 'player') toast('人口不足，等待（' + getPop(m, s) + '/' + POP_CAP + '）', true);
+        }
+      }
+      continue;
+    }
+    item.blocked = false;
+    item.blockWarned = false;
+    var f = speedFactor(m, s);
+    item.started = true;
+    item.progress += dt * f;
+    if (item.progress >= item.buildTime) {
+      p.queue.shift();
+      spawnFromProduction(m, s, item.def);
+    }
+  }
+}
+
+function spawnFromProduction (m, s, def) {
+  var prod = findProductionBuilding(m, s, def.prod);
+  if (!prod) return;
+  var angle = randRange(-Math.PI, Math.PI);
+  var px = prod.x + Math.cos(angle) * (prod.radius + 2.2);
+  var py = prod.y + Math.sin(angle) * (prod.radius + 2.2);
+  px = clamp(px, 1, WORLD_W - 1);
+  py = clamp(py, 1, WORLD_H - 1);
+  if (isCellBlocked(m, px, py)) { px = prod.x; py = prod.y + prod.radius + 2.5; }
+  addUnit(m, s, def.code, px, py);
+}
+
+/* ============================================================================
+ * 九、建筑放置
+ * ========================================================================= */
+function canPlaceBuilding (m, side, code, x, y) {
+  var def = ASSETS[code];
+  var r = def.radius || 2.5;
+  if (x - r < 0 || y - r < 0 || x + r > WORLD_W || y + r > WORLD_H) return {ok:false, reason:'超出地图边界'};
+  var i, gap;
+  for (i = 0; i < m.buildings.length; i++) {
+    var b = m.buildings[i];
+    if (b.hp <= 0) continue;
+    gap = r + b.radius + 0.4;
+    /* 城墙允许贴边连续拼接成墙体 */
+    if (def.role === 'WALL' && b.role === 'WALL') gap = 1.7;
+    if ((b.x - x) * (b.x - x) + (b.y - y) * (b.y - y) < gap * gap) return {ok:false, reason:'与已有建筑重叠'};
+  }
+  for (i = 0; i < m.neutrals.length; i++) {
+    var n = m.neutrals[i];
+    gap = r + n.radius + 0.4;
+    if ((n.x - x) * (n.x - x) + (n.y - y) * (n.y - y) < gap * gap) return {ok:false, reason:'与中立资产重叠'};
+  }
+  for (i = 0; i < m.nodes.length; i++) {
+    var nd = m.nodes[i];
+    gap = r + nd.radius;
+    if ((nd.x - x) * (nd.x - x) + (nd.y - y) * (nd.y - y) < gap * gap) return {ok:false, reason:'与矿脉重叠'};
+  }
+  for (i = 0; i < m.units.length; i++) {
+    var u = m.units[i];
+    gap = r + u.radius;
+    if ((u.x - x) * (u.x - x) + (u.y - y) * (u.y - y) < gap * gap) return {ok:false, reason:'与单位重叠'};
+  }
+  /* 城墙：额外做一次"是否把己方封死"的连通性判断。
+     按联调 §4.2.1：只提示、不阻止（玩家可以用 Delete 拆除自救）。 */
+  if (def.role === 'WALL') {
+    if (wallCutsOwnPath(m, x, y, 1.65)) return {ok:true, warn:'可能封死己方通路'};
+  }
+  return {ok:true};
+}
+
+/**
+ * 判断在 (x,y) 落一道城墙后，是否"切断了原本连通的己方通路"。
+ * 做法：以己方建造中心附近的可通行格为源，分别在"没有这段墙"和"有这段墙"两种阻挡下做
+ * 洪水填充，只要某个己方单位/建筑的锚点格从"可达"变成"不可达"，就认为可能封死。
+ * 用前后对比而不是绝对连通性判断，避免基地建筑自身脚印格被误判成孤立区域。
+ * 结果按 (格子 + 网格版本) 缓存，落位预览每帧调用也没有性能压力。
+ */
+function wallCutsOwnPath (m, x, y, r) {
+  ensureGrid(m);
+  var g = m.grid;
+  if (!m.gridVersion) m.gridVersion = 0;
+  var key = Math.floor(x) + ',' + Math.floor(y) + ',' + r + ',' + m.gridVersion + ',' +
+    m.buildings.length + ',' + m.units.length + ',' + Math.round(m.time * 2);
+  if (G.wallCheck && G.wallCheck.key === key) return G.wallCheck.val;
+
+  var wx0 = Math.floor(x - r), wx1 = Math.floor(x + r);
+  var wy0 = Math.floor(y - r), wy1 = Math.floor(y + r);
+
+  /* 起点：己方建造中心旁的可通行格；没有建造中心则退化到任意己方建筑 */
+  var base = null, i, b;
+  for (i = 0; i < m.buildings.length; i++) {
+    b = m.buildings[i];
+    if (b.side === 'player' && b.hp > 0 && b.role === 'CENTER') { base = b; break; }
+  }
+  if (!base) {
+    for (i = 0; i < m.buildings.length; i++) {
+      b = m.buildings[i];
+      if (b.side === 'player' && b.hp > 0) { base = b; break; }
+    }
+  }
+  if (!base) { G.wallCheck = {key:key, val:false}; return false; }
+  var open0 = nearestOpenCell(g, clamp(Math.floor(base.x), 0, GW - 1), clamp(Math.floor(base.y), 0, GH - 1));
+  if (!open0) { G.wallCheck = {key:key, val:false}; return false; }
+
+  /* 锚点：己方所有单位 + 除基地外的建筑；锚点落在阻挡格里时取最近的可通行格 */
+  var anchors = [];
+  for (i = 0; i < m.units.length; i++) {
+    if (m.units[i].side === 'player' && m.units[i].hp > 0) anchors.push(m.units[i]);
+  }
+  for (i = 0; i < m.buildings.length; i++) {
+    b = m.buildings[i];
+    if (b !== base && b.side === 'player' && b.hp > 0) anchors.push(b);
+  }
+  if (anchors.length === 0) { G.wallCheck = {key:key, val:false}; return false; }
+
+  function flood (withWall) {
+    var seen = new Uint8Array(GW * GH);
+    var stack = [cellIdx(open0.x, open0.y)];
+    seen[stack[0]] = 1;
+    while (stack.length > 0) {
+      var cur = stack.pop();
+      var ux = cur % GW, uy = (cur - ux) / GW;
+      var nb = [cur - GW, cur + GW];
+      if (ux > 0) nb.push(cur - 1);
+      if (ux < GW - 1) nb.push(cur + 1);
+      for (var n = 0; n < nb.length; n++) {
+        var ni = nb[n];
+        if (ni < 0 || ni >= GW * GH || seen[ni]) continue;
+        var nx2 = ni % GW, ny2 = (ni - nx2) / GW;
+        if (g[ni] === 1) continue;
+        if (withWall && nx2 >= wx0 && nx2 <= wx1 && ny2 >= wy0 && ny2 <= wy1) continue;
+        seen[ni] = 1;
+        stack.push(ni);
+      }
+    }
+    return seen;
+  }
+
+  var before = flood(false);
+  var after = flood(true);
+  var cut = false;
+  for (i = 0; i < anchors.length; i++) {
+    var a = anchors[i];
+    var ac = nearestOpenCell(g, clamp(Math.floor(a.x), 0, GW - 1), clamp(Math.floor(a.y), 0, GH - 1));
+    if (!ac) continue;
+    var ai = cellIdx(ac.x, ac.y);
+    if (after[ai] === 1) continue;   /* 放墙后仍可达 */
+    if (before[ai] !== 1) continue;  /* 放墙前本来就不通，不算这段墙的责任 */
+    cut = true;
+    break;
+  }
+  G.wallCheck = {key:key, val:cut};
+  return cut;
+}
+
+/** 落位建筑：立即扣费并进入施工 */
+function placeBuilding (m, side, code, x, y) {
+  var def = ASSETS[code];
+  var p = m.players[side];
+  if (!def || !def.role) return {ok:false, reason:'未知建筑'};
+  if (def.buildable === false) return {ok:false, reason:'该资产不可建造'};
+  var miss = missingPrereq(m, side, def);
+  if (miss) return {ok:false, reason:'缺少前置建筑：' + miss};
+  if (p.money < def.cost) return {ok:false, reason:'资金不足（需 ' + def.cost + '，现有 ' + Math.floor(p.money) + '）'};
+  var check = canPlaceBuilding(m, side, code, x, y);
+  if (!check.ok) return check;
+  p.money -= def.cost;
+  var b = addBuilding(m, side, code, x, y, false);
+  return {ok:true, building:b, warn:check.warn || null};
+}
+
+/**
+ * 拆除己方建筑 / 防御（回收 0 金）。拆除后立即恢复通行并释放占位与电力。
+ * 依据概要 §3.4 与联调 §10 风险 4：拆除必须始终可用，否则玩家自我封锁后本局永久卡死。
+ */
+function demolishBuilding (m, side, b) {
+  if (!m || !b) return {ok:false, reason:'未选中建筑'};
+  if (b.kind !== 'building') return {ok:false, reason:'只能拆除建筑与防御'};
+  if (b.side !== side) return {ok:false, reason:'只能拆除己方建筑'};
+  if (b.hp <= 0) return {ok:false, reason:'该建筑已不存在'};
+  /* 只移除目标这一栋：不用 hp>0 过滤整个数组，
+     否则万一同帧还有 hp 已归零但尚未被 cleanup 清掉的建筑，会被连带永久删除。 */
+  var idx = m.buildings.indexOf(b);
+  if (idx < 0) return {ok:false, reason:'该建筑已不存在'};
+  m.buildings.splice(idx, 1);
+  b.hp = 0;
+  b.dead = true;
+  m.gridDirty = true;
+  m.gridVersion = (m.gridVersion || 0) + 1;
+  m.effects.push({type:'boom', x:b.x, y:b.y, r:(b.radius || 1) * 2.0, life:0.35, max:0.35});
+  if (m.effects.length > 260) m.effects.splice(0, 80);
+  if (typeof G !== 'undefined' && G.selectedBuilding === b) G.selectedBuilding = null;
+  return {ok:true, name:b.def.name, cost:0};
+}
+
+/* ============================================================================
+ * 十、胜负判定与主 Tick
+ * ========================================================================= */
+function aliveCount (m, side) {
+  var u = 0, b = 0, i;
+  for (i = 0; i < m.units.length; i++) if (m.units[i].side === side && m.units[i].hp > 0) u++;
+  for (i = 0; i < m.buildings.length; i++) if (m.buildings[i].side === side && m.buildings[i].hp > 0) b++;
+  return {units:u, buildings:b};
+}
+
+function checkVictory (m) {
+  if (m.over) return;
+  var a = aliveCount(m, 'player');
+  var b = aliveCount(m, 'enemy');
+  if (a.units === 0 && a.buildings === 0) endMatch(m, 'enemy');
+  else if (b.units === 0 && b.buildings === 0) endMatch(m, 'player');
+}
+
+function endMatch (m, winner) {
+  m.over = true;
+  m.winner = winner;
+  if (typeof onMatchEnd === 'function') onMatchEnd(m, winner);
+}
+
+function cleanup (m) {
+  m.units = m.units.filter(function (u) { return u.hp > 0; });
+  m.buildings = m.buildings.filter(function (b) { return b.hp > 0; });
+  m.neutrals = m.neutrals.filter(function (n) { return n.hp > 0 || n.role === 'BRIDGE'; });
+}
+
+function updateEffects (m, dt) {
+  for (var i = m.effects.length - 1; i >= 0; i--) {
+    m.effects[i].life -= dt;
+    if (m.effects[i].life <= 0) m.effects.splice(i, 1);
+  }
+}
+
+/** 单次逻辑推进（dt 已由调用方限制在 MAX_DT 内） */
+function updateMatch (m, dt) {
+  if (m.over) return;
+  if (dt > MAX_DT) dt = MAX_DT;
+  if (dt <= 0) return;
+  m.time += dt;
+  m.pathBudget = PATH_BUDGET;   /* 寻路配额按逻辑帧刷新 */
+  m.pathClock = nowMs();
+
+  updateEconomy(m, dt);
+  updateProduction(m, dt);
+  updateBuildings(m, dt);
+
+  for (var i = 0; i < m.units.length; i++) updateUnit(m, m.units[i], dt);
+  separateUnits(m);
+  updateNeutrals(m, dt);
+  updateAI(m, dt);
+  updateEffects(m, dt);
+  cleanup(m);
+
+  m.victoryTimer += dt;
+  if (m.victoryTimer >= VICTORY_CHECK) {
+    m.victoryTimer = 0;
+    checkVictory(m);
+  }
+}
+
+/* ============================================================================
+ * 十一、AI（建造树 + 混合生产 + 分波进攻 + 工程师调度）
+ * ========================================================================= */
+function basePos (m, side) {
+  var map = getMap(m.mapId);
+  return map.bases[side];
+}
+
+function rallyPos (m, side) {
+  var b = basePos(m, side);
+  var toward = side === 'player' ? 1 : -1;
+  return {x:clamp(b.x + 16 * toward, 4, WORLD_W - 4), y:b.y};
+}
+
+function nearestEnemyEntity (m, u) {
+  var foe = u.side === 'player' ? 'enemy' : 'player';
+  var best = null, bd = 1e9, i, t, d;
+  for (i = 0; i < m.units.length; i++) {
+    t = m.units[i];
+    if (t.side !== foe || t.hp <= 0) continue;
+    d = dist2sq(u, t);
+    if (d < bd) { bd = d; best = t; }
+  }
+  if (best) return best;
+  for (i = 0; i < m.buildings.length; i++) {
+    t = m.buildings[i];
+    if (t.side !== foe || t.hp <= 0) continue;
+    d = dist2sq(u, t);
+    if (d < bd) { bd = d; best = t; }
+  }
+  return best;
+}
+
+function aiFindSpot (m, side, code) {
+  var def = ASSETS[code];
+  var base = basePos(m, side);
+  var toward = side === 'player' ? 1 : -1;
+  var isDef = (def.role === 'WALL' || def.role === 'BUNKER');
+  for (var r = 6; r <= 30; r += 2) {
+    for (var k = 0; k < 16; k++) {
+      var ang = (k / 16) * Math.PI * 2;
+      var bx, by;
+      if (isDef) {
+        bx = base.x + toward * (8 + r * 0.4);
+        by = base.y + Math.sin(ang) * r;
+      } else {
+        bx = base.x + Math.cos(ang) * r;
+        by = base.y + Math.sin(ang) * r;
+      }
+      var x = Math.round(bx / GRID_SNAP) * GRID_SNAP;
+      var y = Math.round(by / GRID_SNAP) * GRID_SNAP;
+      if (canPlaceBuilding(m, side, code, x, y).ok) return {x:x, y:y};
+    }
+  }
+  return null;
+}
+
+function aiBuild (m, side, code) {
+  if (!code) return false;
+  var def = ASSETS[code];
+  var p = m.players[side];
+  if (!def || def.buildable === false) return false;
+  if (p.money < def.cost) return false;
+  if (!hasRole(m, side, def.prereq)) return false;
+  var spot = aiFindSpot(m, side, code);
+  if (!spot) return false;
+  return placeBuilding(m, side, code, spot.x, spot.y).ok;
+}
+
+function aiProduce (m) {
+  var p = m.players.enemy;
+  var f = p.faction;
+  var hasFac = hasRole(m, 'enemy', 'FACTORY');
+  var roll = Math.random();
+  if (hasFac && roll < 0.42) queueUnit(m, 'enemy', codeForRole(f, 'MBT'));
+  else if (hasFac && roll < 0.66) queueUnit(m, 'enemy', codeForRole(f, 'LT'));
+  else if (hasFac && roll < 0.84) queueUnit(m, 'enemy', codeForRole(f, 'IFV'));
+  else if (m.time > 22) queueUnit(m, 'enemy', codeForRole(f, 'INF_BASE'));
+}
+
+/** 是否已有在建建筑（AI 一次只推进一项，避免开局瞬间铺满基地） */
+function aiHasConstruction (m) {
+  for (var i = 0; i < m.buildings.length; i++) {
+    var b = m.buildings[i];
+    if (b.side === 'enemy' && !b.done && b.hp > 0) return true;
+  }
+  return false;
+}
+
+function aiCombatUnits (m) {
+  var out = [];
+  for (var i = 0; i < m.units.length; i++) {
+    var u = m.units[i];
+    if (u.side !== 'enemy' || u.hp <= 0) continue;
+    if (u.role === 'HARVESTER' || u.role === 'ENGINEER') continue;
+    out.push(u);
+  }
+  return out;
+}
+
+function aiArmy (m) {
+  var ai = m.ai;
+  var combat = aiCombatUnits(m);
+  var rb = rallyPos(m, 'enemy');
+  var i, u;
+
+  if (m.time < 12) {
+    /* 开局 12 秒：全部收拢到集结点 */
+    if (m.time - ai.gatherAt > 3) {
+      ai.gatherAt = m.time;
+      for (i = 0; i < combat.length; i++) {
+        u = combat[i];
+        if (u.order || dist2(u, rb) < 9) continue;
+        u.order = {type:'amove', x:clamp(rb.x + randRange(-5, 5), 2, WORLD_W - 2),
+                              y:clamp(rb.y + randRange(-5, 5), 2, WORLD_H - 2)};
+        u.path = null;
+        u.moveGoal = null;
+      }
+    }
+    return;
+  }
+
+  if (ai.waveTimer > 0) ai.waveTimer -= AI_TICK;
+
+  if (ai.waveTimer <= 0) {
+    /* 兵力不足时暂缓，避免送人头式添油 */
+    if (combat.length < 5) { ai.waveTimer = 4; return; }
+    ai.waveTimer = randRange(30, 42);
+    ai.waveSize = Math.min(ai.waveSize + 2, 24);
+    var target = null;
+    var probe = combat[0];
+    if (probe) target = nearestEnemyEntity(m, probe);
+    var pb = basePos(m, 'player');
+    for (i = 0; i < combat.length; i++) {
+      u = combat[i];
+      if (target) { u.order = {type:'attack', target:target}; u.path = null; }
+      else {
+        u.order = {type:'amove', x:clamp(pb.x + randRange(-8, 8), 2, WORLD_W - 2),
+                              y:clamp(pb.y + randRange(-8, 8), 2, WORLD_H - 2)};
+        u.path = null;
+      }
+    }
+    return;
+  }
+
+  /* 波次之间：前线附近继续交战，后方单位回集结点待命（不无限压上） */
+  for (i = 0; i < combat.length; i++) {
+    u = combat[i];
+    if (u.order) continue;
+    var near = nearestEnemyEntity(m, u);
+    if (near && dist2(u, near) < 26) {
+      u.order = {type:'attack', target:near};
+      u.path = null;
+      continue;
+    }
+    if (dist2(u, rb) > 14) {
+      u.order = {type:'amove', x:clamp(rb.x + randRange(-5, 5), 2, WORLD_W - 2),
+                            y:clamp(rb.y + randRange(-5, 5), 2, WORLD_H - 2)};
+      u.path = null;
+    }
+  }
+}
+
+function aiEngineers (m) {
+  var eng = null, i;
+  for (i = 0; i < m.units.length; i++) {
+    var u = m.units[i];
+    if (u.side === 'enemy' && u.hp > 0 && u.role === 'ENGINEER' && !u.order) { eng = u; break; }
+  }
+  if (!eng) return;
+  /* ① 抢占中立资产 */
+  var best = null, bd = 70 * 70;
+  for (i = 0; i < m.neutrals.length; i++) {
+    var n = m.neutrals[i];
+    if (n.role !== 'OIL' && n.role !== 'CIVIL') continue;
+    if (n.hp <= 0 || n.owner === 'enemy') continue;
+    var d = dist2sq(eng, n);
+    if (d < bd) { bd = d; best = n; }
+  }
+  if (best) { eng.order = {type:'capture', target:best}; eng.path = null; return; }
+  /* ② 维修最受损建筑 */
+  var worst = null, ratio = 0.7;
+  for (i = 0; i < m.buildings.length; i++) {
+    var b = m.buildings[i];
+    if (b.side !== 'enemy' || !b.done || b.hp <= 0) continue;
+    var r = b.hp / b.maxHp;
+    if (r < ratio) { ratio = r; worst = b; }
+  }
+  if (worst) { eng.order = {type:'repair', target:worst}; eng.path = null; }
+}
+
+function updateAI (m, dt) {
+  var ai = m.ai;
+  ai.tick -= dt;
+  if (ai.tick > 0) return;
+  ai.tick = AI_TICK;
+  var p = m.players.enemy;
+  var f = p.faction;
+
+  /* ① 矿车少于 3 台优先补 */
+  if (countUnits(m, 'enemy', 'HARVESTER') < 3 && hasRole(m, 'enemy', 'FACTORY') && p.queue.length < 2) {
+    queueUnit(m, 'enemy', 'GEN_VEH_001');
+  }
+  /* ② 缺电补发电厂 */
+  var pw = computePower(m, 'enemy');
+  var building = aiHasConstruction(m);
+  if (!building && pw.drain >= pw.supply - 6 && !hasRolePending(m, 'enemy', 'POWER')) {
+    aiBuild(m, 'enemy', codeForRole(f, 'POWER'));
+  }
+
+  /* ③ 建造树：兵营 → 战车工厂 → 雷达 → 机枪堡（含施工中，一次推一项） */
+  if (!aiHasConstruction(m)) {
+    if (!hasRolePending(m, 'enemy', 'BARRACKS')) aiBuild(m, 'enemy', codeForRole(f, 'BARRACKS'));
+    else if (!hasRolePending(m, 'enemy', 'FACTORY')) aiBuild(m, 'enemy', codeForRole(f, 'FACTORY'));
+    else if (!hasRolePending(m, 'enemy', 'RADAR')) aiBuild(m, 'enemy', codeForRole(f, 'RADAR'));
+    else if (countBuildings(m, 'enemy', 'BUNKER') < 2) aiBuild(m, 'enemy', codeForRole(f, 'BUNKER'));
+    else if (countBuildings(m, 'enemy', 'REFINERY') < 2) aiBuild(m, 'enemy', codeForRole(f, 'REFINERY'));
+    else if (countBuildings(m, 'enemy', 'POWER') < 2) aiBuild(m, 'enemy', codeForRole(f, 'POWER'));
+  }
+
+  /* ④ 混合生产 */
+  if (p.queue.length < 2) aiProduce(m);
+
+  /* ⑤ 集结 / 分波进攻 */
+  aiArmy(m);
+
+  /* ⑥ 工程师 */
+  aiEngineers(m);
+}
+
+function countBuildings (m, side, role) {
+  var n = 0;
+  for (var i = 0; i < m.buildings.length; i++) {
+    var b = m.buildings[i];
+    if (b.side === side && b.role === role && b.hp > 0) n++;
+  }
+  return n;
+}
+
+/* ============================================================================
+ * 十二、渲染
+ * ========================================================================= */
+var G = {
+  match: null,
+  selection: [],          /* 选中的单位 id */
+  selectedBuilding: null,
+  placing: null,          /* {code} 建筑放置模式 */
+  box: null,              /* 框选 */
+  hover: {x:0, y:0},
+  canvas: null,
+  ctx: null,
+  view: {scale:1, ox:0, oy:0, w:1, h:1, dpr:1},
+  raf: 0,
+  hudAcc: 0,
+  tab: 'unit',
+  mouseDown: false,
+  cfg: {player:'CN', enemy:'RU', map:defaultMapId(), money:10000},
+  lastFrame: 0
+};
+
+function layoutStage () {
+  var area = document.getElementById('stage-area');
+  var stage = document.getElementById('stage');
+  if (!area || !stage) return;
+  var aw = area.clientWidth, ah = area.clientHeight;
+  if (aw <= 0 || ah <= 0) return;
+  var w = aw, h = w * 9 / 16;
+  if (h > ah) { h = ah; w = h * 16 / 9; }
+  stage.style.width = Math.floor(w) + 'px';
+  stage.style.height = Math.floor(h) + 'px';
+  resizeCanvas();
+}
+
+/* 椭圆路径（避免依赖 ctx.ellipse，兼容老引擎与测试桩） */
+function ellipsePath (ctx, cx, cy, rx, ry, rot) {
+  var r = Math.max(rx, 0.001);
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(rot || 0);
+  ctx.scale(1, Math.max(ry, 0.001) / r);
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.restore();
+}
+
+function resizeCanvas () {
+  if (!G.canvas) return;
+  var stage = document.getElementById('stage');
+  var w = stage.clientWidth, h = stage.clientHeight;
+  var dpr = window.devicePixelRatio || 1;
+  G.canvas.width = Math.max(1, Math.round(w * dpr));
+  G.canvas.height = Math.max(1, Math.round(h * dpr));
+  var scale = Math.min(w / WORLD_W, h / WORLD_H);
+  G.view.w = w;
+  G.view.h = h;
+  G.view.dpr = dpr;
+  G.view.scale = scale;
+  G.view.ox = (w - WORLD_W * scale) / 2;
+  G.view.oy = (h - WORLD_H * scale) / 2;
+}
+
+function s2w (px, py) {
+  var v = G.view;
+  return {x:(px - v.ox) / v.scale, y:(py - v.oy) / v.scale};
+}
+
+function drawGround (ctx, v, m) {
+  var s = v.scale;
+  var map = getMap(m.mapId);
+  ctx.fillStyle = '#0E1116';
+  ctx.fillRect(0, 0, v.w, v.h);
+
+  /* 地貌底噪：西岸偏湿绿、东岸偏砂黄，呼应「鎏金河谷」的美术稿 */
+  ctx.fillStyle = 'rgba(72,110,72,0.055)';
+  ctx.fillRect(v.ox, v.oy, WORLD_W * 0.45 * s, WORLD_H * s);
+  ctx.fillStyle = 'rgba(160,126,64,0.055)';
+  ctx.fillRect(v.ox + WORLD_W * 0.55 * s, v.oy, WORLD_W * 0.45 * s, WORLD_H * s);
+
+  /* 河谷：纵向水面 + 两侧河滩 */
+  var rv = map.river;
+  if (rv) {
+    var bx = v.ox + (rv.x - rv.bank) * s;
+    var bw = (rv.w + rv.bank * 2) * s;
+    ctx.fillStyle = 'rgba(190,164,104,0.10)';
+    ctx.fillRect(bx, v.oy, bw, WORLD_H * s);
+    var g = ctx.createLinearGradient(bx, 0, bx + (rv.w + rv.bank) * s, 0);
+    g.addColorStop(0, 'rgba(36,74,96,0.55)');
+    g.addColorStop(0.5, 'rgba(46,98,122,0.62)');
+    g.addColorStop(1, 'rgba(30,64,86,0.5)');
+    ctx.fillStyle = g;
+    ctx.fillRect(v.ox + rv.x * s, v.oy, rv.w * s, WORLD_H * s);
+    /* 水面反光条纹 */
+    ctx.strokeStyle = 'rgba(150,200,220,0.10)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (var wy = 2; wy < WORLD_H; wy += 6) {
+      ctx.moveTo(v.ox + (rv.x + 2) * s, v.oy + wy * s);
+      ctx.lineTo(v.ox + (rv.x + rv.w - 2) * s, v.oy + wy * s + s * 0.8);
+    }
+    ctx.stroke();
+  }
+
+  /* 河心岛（中线宝石所在地） */
+  var isl = map.island;
+  if (isl) {
+    ctx.beginPath();
+    ellipsePath(ctx, v.ox + isl.x * s, v.oy + isl.y * s, isl.r * s, isl.r * 0.78 * s, 0);
+    ctx.fillStyle = 'rgba(84,104,66,0.42)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(196,168,110,0.22)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  /* 地图道路（装饰） */
+  var roads = map.roads || [];
+  for (var r = 0; r < roads.length; r++) {
+    var rd = roads[r];
+    ctx.fillStyle = 'rgba(232,163,61,0.05)';
+    ctx.fillRect(v.ox + rd.x * s, v.oy + rd.y * s, rd.w * s, rd.h * s);
+  }
+
+  /* 8 米细网格 */
+  ctx.strokeStyle = 'rgba(255,255,255,0.032)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (var x = 0; x <= WORLD_W; x += 8) {
+    var px = Math.round(v.ox + x * s) + 0.5;
+    ctx.moveTo(px, v.oy);
+    ctx.lineTo(px, v.oy + WORLD_H * s);
+  }
+  for (var y = 0; y <= WORLD_H; y += 8) {
+    var py = Math.round(v.oy + y * s) + 0.5;
+    ctx.moveTo(v.ox, py);
+    ctx.lineTo(v.ox + WORLD_W * s, py);
+  }
+  ctx.stroke();
+
+  /* 地图名水印 */
+  if (s > 5) {
+    ctx.font = '600 ' + Math.round(9 * s / 8) + 'px "Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(232,163,61,0.10)';
+    ctx.fillText(map.name + ' · ' + map.en, v.ox + WORLD_W * s / 2, v.oy + WORLD_H * s - 4);
+  }
+
+  /* 外框 */
+  ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+  ctx.strokeRect(v.ox + 0.5, v.oy + 0.5, WORLD_W * s - 1, WORLD_H * s - 1);
+}
+
+function drawBridge (ctx, m, v) {
+  var map = getMap(m.mapId);
+  var s = v.scale;
+  var list = (map.bridges && map.bridges.length) ? map.bridges : [m.mapBridge];
+  var st = null;
+  for (var i = 0; i < m.neutrals.length; i++) {
+    if (m.neutrals[i].role === 'BRIDGE') { st = m.neutrals[i]; break; }
+  }
+  for (var b = 0; b < list.length; b++) {
+    var br = list[b];
+    /* 只有与 mapBridge 同位置的桥受「桥梁控制站」状态影响，其余为常通桥 */
+    var isMain = Math.abs(br.x - m.mapBridge.x) < 0.01 && Math.abs(br.y - m.mapBridge.y) < 0.01;
+    var passable = isMain ? (st ? st.passable : true) : true;
+    ctx.fillStyle = passable ? 'rgba(184,179,170,0.16)' : 'rgba(220,70,66,0.16)';
+    ctx.fillRect(v.ox + br.x * s, v.oy + br.y * s, br.w * s, br.h * s);
+    ctx.strokeStyle = passable ? 'rgba(184,179,170,0.35)' : 'rgba(220,70,66,0.6)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(v.ox + br.x * s + 0.5, v.oy + br.y * s + 0.5, br.w * s - 1, br.h * s - 1);
+    /* 桥面木纹 */
+    ctx.strokeStyle = passable ? 'rgba(184,179,170,0.18)' : 'rgba(220,70,66,0.25)';
+    ctx.beginPath();
+    for (var k = 0; k < br.w; k += 2) {
+      ctx.moveTo(v.ox + (br.x + k) * s, v.oy + br.y * s);
+      ctx.lineTo(v.ox + (br.x + k) * s, v.oy + (br.y + br.h) * s);
+    }
+    ctx.stroke();
+    /* 断桥标记 */
+    if (!passable) {
+      ctx.strokeStyle = 'rgba(220,70,66,0.75)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(v.ox + (br.x + 2) * s, v.oy + (br.y + 1) * s);
+      ctx.lineTo(v.ox + (br.x + br.w - 2) * s, v.oy + (br.y + br.h - 1) * s);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawNodes (ctx, m, v) {
+  var s = v.scale;
+  for (var i = 0; i < m.nodes.length; i++) {
+    var n = m.nodes[i];
+    var t = ORE_TYPES[n.type];
+    var ratio = n.total > 0 ? n.amount / n.total : 0;
+    var px = v.ox + n.x * s, py = v.oy + n.y * s;
+    var r = Math.max(6, n.radius * s * (0.72 + ratio * 0.28));
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, Math.PI * 2);
+    ctx.fillStyle = n.amount > 0 ? rgba(t.color, 0.13 + ratio * 0.22) : 'rgba(90,90,90,0.18)';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = n.amount > 0 ? rgba(t.color, 0.5) : 'rgba(120,120,120,0.3)';
+    ctx.stroke();
+    /* 晶体颗粒 */
+    if (n.amount > 0) {
+      ctx.fillStyle = rgba(t.color, 0.55);
+      for (var k = 0; k < 5; k++) {
+        var a = (k / 5) * Math.PI * 2 + i;
+        var rr = r * 0.45;
+        ctx.fillRect(px + Math.cos(a) * rr - 1, py + Math.sin(a) * rr - 1, 2, 2);
+      }
+    }
+    /* 储量文字 */
+    if (s > 6) {
+      ctx.font = Math.max(8, Math.round(s * 0.55)) + 'px "Microsoft YaHei",sans-serif';
+      ctx.fillStyle = n.amount > 0 ? rgba(t.color, 0.85) : 'rgba(140,140,140,0.6)';
+      ctx.textAlign = 'center';
+      ctx.fillText(Math.round(n.amount), px, py + r + s * 1.1);
+    }
+  }
+}
+
+function ownerColor (m, owner, fallback) {
+  if (owner === 'none') return '#96918A';
+  var f = m.players[owner] ? m.players[owner].faction : null;
+  return f && FACTIONS[f] ? FACTIONS[f].battle : fallback;
+}
+
+function drawNeutrals (ctx, m, v) {
+  var s = v.scale;
+  for (var i = 0; i < m.neutrals.length; i++) {
+    var n = m.neutrals[i];
+    if (n.role === 'BRIDGE') continue;
+    var px = v.ox + n.x * s, py = v.oy + n.y * s;
+    var w = n.radius * 2 * s, h = n.radius * 2 * s;
+    var col = ownerColor(m, n.owner, '#96918A');
+    ctx.fillStyle = n.hp > 0 ? 'rgba(150,145,138,0.13)' : 'rgba(60,60,60,0.3)';
+    ctx.fillRect(px - w / 2, py - h / 2, w, h);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = n.hp > 0 ? rgba(col, 0.75) : 'rgba(90,90,90,0.5)';
+    ctx.strokeRect(px - w / 2, py - h / 2, w, h);
+    ctx.font = 'bold ' + Math.max(10, Math.round(n.radius * s * 0.95)) + 'px "Microsoft YaHei",sans-serif';
+    ctx.fillStyle = n.hp > 0 ? rgba(col, 0.95) : 'rgba(120,120,120,0.6)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(n.def.glyph || '?', px, py + 0.5);
+    ctx.textBaseline = 'alphabetic';
+    /* 归属 / 驻守 */
+    if (s > 5) {
+      ctx.font = Math.max(8, Math.round(s * 0.5)) + 'px "Microsoft YaHei",sans-serif';
+      var label = n.role === 'OIL' ? '油井' : '民用';
+      if (n.owner !== 'none') label += n.owner === 'player' ? '·我' : '·敌';
+      if (n.garrison && n.garrison.length) label += ' (' + n.garrison.length + '/5)';
+      ctx.fillStyle = 'rgba(216,211,200,0.65)';
+      ctx.fillText(label, px, py - h / 2 - s * 0.6);
+    }
+    /* 占领进度环 */
+    if (n.captureProgress > 0) {
+      var p = n.captureProgress / CAPTURE_TIME;
+      ctx.beginPath();
+      ctx.arc(px, py, n.radius * s + 4, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2);
+      ctx.strokeStyle = n.capturer === 'player' ? '#E8A33D' : '#D9433C';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+    drawBar(ctx, px - w / 2, py - h / 2 - 6, w, 3, n.hp / n.maxHp);
+  }
+}
+
+function drawBar (ctx, x, y, w, h, ratio) {
+  ratio = clamp(ratio, 0, 1);
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = ratio > 0.6 ? '#7FD08A' : (ratio > 0.3 ? '#E8A33D' : '#DC4642');
+  ctx.fillRect(x, y, w * ratio, h);
+}
+
+function drawBuildings (ctx, m, v) {
+  var s = v.scale;
+  for (var i = 0; i < m.buildings.length; i++) {
+    var b = m.buildings[i];
+    if (b.hp <= 0) continue;
+    var px = v.ox + b.x * s, py = v.oy + b.y * s;
+    var half = b.radius * s;
+    var fac = FACTIONS[b.faction] || FACTIONS.GEN;
+    var col = fac.battle;
+    if (!b.done) {
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = rgba(col, 0.5);
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(px - half, py - half, half * 2, half * 2);
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.fillRect(px - half, py - half, half * 2, half * 2);
+      var pr = b.buildTotal > 0 ? clamp(b.buildTimer / b.buildTotal, 0, 1) : 1;
+      drawBar(ctx, px - half, py + half - 4, half * 2, 3, pr);
+      ctx.font = Math.max(9, Math.round(s * 0.55)) + 'px "Microsoft YaHei",sans-serif';
+      ctx.fillStyle = rgba(col, 0.8);
+      ctx.textAlign = 'center';
+      ctx.fillText(Math.ceil((b.buildTotal - b.buildTimer)) + 's', px, py + s * 0.4);
+      continue;
+    }
+    /* 主体 */
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.fillRect(px - half + 2, py - half + 3, half * 2, half * 2);
+    ctx.fillStyle = rgba(col, b.role === 'WALL' ? 0.42 : 0.26);
+    ctx.fillRect(px - half, py - half, half * 2, half * 2);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = rgba(col, 0.85);
+    ctx.strokeRect(px - half, py - half, half * 2, half * 2);
+    /* 图标字符 */
+    ctx.font = 'bold ' + Math.max(10, Math.round(half * 0.95)) + 'px "Microsoft YaHei",sans-serif';
+    ctx.fillStyle = rgba(col, 0.95);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(b.def.glyph || '?', px, py + 0.5);
+    ctx.textBaseline = 'alphabetic';
+    /* 血条（受损才显示） */
+    if (b.hp < b.maxHp) drawBar(ctx, px - half, py - half - 6, half * 2, 3, b.hp / b.maxHp);
+  }
+}
+
+function drawUnits (ctx, m, v) {
+  var s = v.scale;
+  for (var i = 0; i < m.units.length; i++) {
+    var u = m.units[i];
+    if (u.hp <= 0) continue;
+    var px = v.ox + u.x * s, py = v.oy + u.y * s;
+    var fac = FACTIONS[u.faction] || FACTIONS.GEN;
+    var col = fac.battle;
+    var fill = u.side === 'enemy' ? shade(col, -0.18) : col;
+
+    if (u.cat === 'inf') {
+      var r = Math.max(4.5, u.radius * s * 2.0);
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(u.facing || 0);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0.6, Math.PI * 2 - 0.6);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      /* 朝向缺角 */
+      ctx.beginPath();
+      ctx.moveTo(r, 0);
+      ctx.lineTo(r * 0.35, -r * 0.45);
+      ctx.lineTo(r * 0.35, r * 0.45);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fill();
+      ctx.restore();
+      /* 工程师白色十字标识 */
+      if (u.role === 'ENGINEER') {
+        ctx.strokeStyle = 'rgba(244,239,227,0.85)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(px - r * 0.6, py);
+        ctx.lineTo(px + r * 0.6, py);
+        ctx.moveTo(px, py - r * 0.6);
+        ctx.lineTo(px, py + r * 0.6);
+        ctx.stroke();
+      }
+    } else {
+      var w = Math.max(9, u.radius * 1.9 * s);
+      var h = Math.max(7, u.radius * 1.35 * s);
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(u.facing || 0);
+      ctx.fillStyle = fill;
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+      ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-w / 2, -h / 2, w, h);
+      /* 炮塔 */
+      ctx.fillStyle = shade(col, 0.3);
+      ctx.fillRect(-w * 0.1, -h * 0.26, w * 0.5, h * 0.52);
+      if (u.role === 'HARVESTER') {
+        /* 车厢色块（按载重） */
+        var pr = clamp(u.cargo / HARVEST_CAP, 0, 1);
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.fillRect(-w / 2, -h / 2, w * 0.45, h);
+        ctx.fillStyle = 'rgba(224,176,74,' + (0.25 + pr * 0.65) + ')';
+        ctx.fillRect(-w / 2 + 1, -h / 2 + 1, (w * 0.45 - 2) * Math.max(0.12, pr), h - 2);
+      }
+      ctx.restore();
+    }
+    /* 血条 */
+    if (u.hp < u.maxHp) {
+      var bw = Math.max(12, u.radius * 2.4 * s);
+      drawBar(ctx, px - bw / 2, py - Math.max(8, u.radius * s * 1.6) - 5, bw, 3, u.hp / u.maxHp);
+    }
+  }
+}
+
+function drawEffects (ctx, m, v) {
+  var s = v.scale;
+  for (var i = 0; i < m.effects.length; i++) {
+    var e = m.effects[i];
+    var k = e.life / e.max;
+    if (e.type === 'tracer') {
+      ctx.beginPath();
+      ctx.moveTo(v.ox + e.x1 * s, v.oy + e.y1 * s);
+      ctx.lineTo(v.ox + e.x2 * s, v.oy + e.y2 * s);
+      ctx.strokeStyle = rgba(e.color || '#E8A33D', 0.35 + k * 0.55);
+      ctx.lineWidth = Math.max(1, s * 0.16);
+      ctx.stroke();
+    } else if (e.type === 'boom') {
+      var px = v.ox + e.x * s, py = v.oy + e.y * s;
+      var rr = e.r * s * (1.25 - k * 0.45);
+      ctx.beginPath();
+      ctx.arc(px, py, rr, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,190,110,' + (k * 0.8) + ')';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(px, py, rr * 0.55, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,160,70,' + (k * 0.28) + ')';
+      ctx.fill();
+    }
+  }
+}
+
+function drawSelection (ctx, m, v) {
+  var s = v.scale;
+  for (var i = 0; i < G.selection.length; i++) {
+    var u = findUnitById(m, G.selection[i]);
+    if (!u || u.hp <= 0) continue;
+    var px = v.ox + u.x * s, py = v.oy + u.y * s;
+    ctx.beginPath();
+    ctx.arc(px, py, Math.max(7, u.radius * s * 1.9), 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(232,163,61,0.95)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    /* 血条常显 */
+    var bw = Math.max(14, u.radius * 2.6 * s);
+    drawBar(ctx, px - bw / 2, py - Math.max(9, u.radius * s * 1.7) - 6, bw, 3, u.hp / u.maxHp);
+  }
+  if (G.selectedBuilding && G.selectedBuilding.hp > 0) {
+    var b = G.selectedBuilding;
+    var bx = v.ox + b.x * s, by = v.oy + b.y * s, half = b.radius * s;
+    ctx.strokeStyle = 'rgba(232,163,61,0.8)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx - half - 3, by - half - 3, half * 2 + 6, half * 2 + 6);
+  }
+}
+
+function drawPlacement (ctx, m, v) {
+  if (!G.placing) return;
+  var def = ASSETS[G.placing.code];
+  if (!def) return;
+  var s = v.scale;
+  var x = Math.round(G.hover.x / GRID_SNAP) * GRID_SNAP;
+  var y = Math.round(G.hover.y / GRID_SNAP) * GRID_SNAP;
+  var check = canPlaceBuilding(m, 'player', def.code, x, y);
+  var ok = check.ok && m.players.player.money >= def.cost;
+  var px = v.ox + x * s, py = v.oy + y * s, half = (def.radius || 2.5) * s;
+  ctx.fillStyle = ok ? 'rgba(127,208,138,0.20)' : 'rgba(220,70,66,0.22)';
+  ctx.fillRect(px - half, py - half, half * 2, half * 2);
+  ctx.strokeStyle = ok ? 'rgba(127,208,138,0.9)' : 'rgba(220,70,66,0.9)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(px - half, py - half, half * 2, half * 2);
+  /* 不影响绿/红判定：封死己方通路时额外描一圈黄色虚线并给出文字提示 */
+  if (ok && check.warn) {
+    ctx.save();
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = 'rgba(232,163,61,0.95)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px - half - 3, py - half - 3, half * 2 + 6, half * 2 + 6);
+    ctx.restore();
+  }
+  ctx.font = 'bold ' + Math.max(10, Math.round(half * 0.8)) + 'px "Microsoft YaHei",sans-serif';
+  ctx.fillStyle = ok ? 'rgba(127,208,138,0.95)' : 'rgba(220,70,66,0.95)';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(def.glyph || '?', px, py);
+  if (ok && check.warn) {
+    ctx.font = '11px "Microsoft YaHei",sans-serif';
+    ctx.fillStyle = 'rgba(232,163,61,0.95)';
+    ctx.fillText('注意：' + check.warn, px, py - half - 9);
+  }
+  ctx.textBaseline = 'alphabetic';
+}
+
+function drawBox (ctx, v) {
+  if (!G.box || !G.box.active) return;
+  var s = v.scale;
+  var x0 = v.ox + Math.min(G.box.x0, G.box.x1) * s;
+  var y0 = v.oy + Math.min(G.box.y0, G.box.y1) * s;
+  var w = Math.abs(G.box.x1 - G.box.x0) * s;
+  var h = Math.abs(G.box.y1 - G.box.y0) * s;
+  ctx.fillStyle = 'rgba(232,163,61,0.14)';
+  ctx.fillRect(x0, y0, w, h);
+  ctx.strokeStyle = 'rgba(232,163,61,0.95)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x0, y0, w, h);
+}
+
+function drawMinimap (ctx, m, v) {
+  var mw = Math.min(170, v.w * 0.18);
+  var mh = mw * WORLD_H / WORLD_W;
+  var mx = 12, my = v.h - mh - 12;
+  ctx.fillStyle = 'rgba(7,8,10,0.80)';
+  ctx.fillRect(mx, my, mw, mh);
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(mx + 0.5, my + 0.5, mw - 1, mh - 1);
+  var sx = mw / WORLD_W, sy = mh / WORLD_H;
+  var i, n, u, b;
+  for (i = 0; i < m.nodes.length; i++) {
+    n = m.nodes[i];
+    ctx.fillStyle = n.amount > 0 ? ORE_TYPES[n.type].color : 'rgba(120,120,120,0.5)';
+    ctx.fillRect(mx + n.x * sx - 1, my + n.y * sy - 1, 2.5, 2.5);
+  }
+  for (i = 0; i < m.buildings.length; i++) {
+    b = m.buildings[i];
+    if (b.hp <= 0) continue;
+    ctx.fillStyle = rgba((FACTIONS[b.faction] || FACTIONS.GEN).battle, b.done ? 0.9 : 0.4);
+    ctx.fillRect(mx + b.x * sx - 1.5, my + b.y * sy - 1.5, 3.5, 3.5);
+  }
+  for (i = 0; i < m.units.length; i++) {
+    u = m.units[i];
+    if (u.hp <= 0) continue;
+    ctx.fillStyle = rgba((FACTIONS[u.faction] || FACTIONS.GEN).battle, 0.95);
+    ctx.fillRect(mx + u.x * sx - 1, my + u.y * sy - 1, 2, 2);
+  }
+}
+
+function draw () {
+  var m = G.match;
+  if (!m || !G.ctx) return;
+  var ctx = G.ctx, v = G.view;
+  ctx.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
+  ctx.clearRect(0, 0, v.w, v.h);
+  drawGround(ctx, v, m);
+  drawBridge(ctx, m, v);
+  drawNodes(ctx, m, v);
+  drawNeutrals(ctx, m, v);
+  drawBuildings(ctx, m, v);
+  drawUnits(ctx, m, v);
+  drawEffects(ctx, m, v);
+  drawSelection(ctx, m, v);
+  drawPlacement(ctx, m, v);
+  drawBox(ctx, v);
+  drawMinimap(ctx, m, v);
+}
+
+/* ============================================================================
+ * 十三、输入
+ * ========================================================================= */
+function findUnitById (m, id) {
+  for (var i = 0; i < m.units.length; i++) if (m.units[i].id === id) return m.units[i];
+  return null;
+}
+
+function eventWorld (e) {
+  var rect = G.canvas.getBoundingClientRect();
+  return s2w(e.clientX - rect.left, e.clientY - rect.top);
+}
+
+function pickUnitAt (m, p, side) {
+  var best = null, bd = 1e9;
+  for (var i = 0; i < m.units.length; i++) {
+    var u = m.units[i];
+    if (u.hp <= 0 || u.side !== side) continue;
+    var d = dist2(u, p);
+    if (d <= u.radius + 1.0 && d < bd) { bd = d; best = u; }
+  }
+  return best;
+}
+
+function pickBuildingAt (m, p, side) {
+  var best = null, bd = 1e9;
+  for (var i = 0; i < m.buildings.length; i++) {
+    var b = m.buildings[i];
+    if (b.hp <= 0) continue;
+    if (side && b.side !== side) continue;
+    var d = dist2(b, p);
+    if (d <= b.radius + 0.6 && d < bd) { bd = d; best = b; }
+  }
+  return best;
+}
+
+function pickNodeAt (m, p) {
+  var best = null, bd = 1e9;
+  for (var i = 0; i < m.nodes.length; i++) {
+    var n = m.nodes[i];
+    if (n.amount <= 0) continue;
+    var d = dist2(n, p);
+    if (d <= n.radius && d < bd) { bd = d; best = n; }
+  }
+  return best;
+}
+
+function pickNeutralAt (m, p) {
+  var best = null, bd = 1e9;
+  for (var i = 0; i < m.neutrals.length; i++) {
+    var n = m.neutrals[i];
+    if (n.hp <= 0) continue;
+    var d = dist2(n, p);
+    if (d <= n.radius + 0.6 && d < bd) { bd = d; best = n; }
+  }
+  return best;
+}
+
+function getSelectedUnits (m) {
+  var out = [];
+  for (var i = 0; i < G.selection.length; i++) {
+    var u = findUnitById(m, G.selection[i]);
+    if (u && u.hp > 0) out.push(u);
+  }
+  return out;
+}
+
+function onCanvasDown (e) {
+  var m = G.match;
+  if (!m || m.over) return;
+  var p = eventWorld(e);
+  if (e.button === 2) {
+    /* 右键：取消建筑放置 / 取消选择 */
+    if (G.placing) { G.placing = null; toast('已取消建筑放置'); }
+    else { G.selection.length = 0; G.selectedBuilding = null; }
+    G.box = null;
+    G.mouseDown = false;
+    return;
+  }
+  if (e.button !== 0) return;
+  if (G.placing) { tryPlace(p, e.shiftKey); return; }
+  G.mouseDown = true;
+  G.box = {x0:p.x, y0:p.y, x1:p.x, y1:p.y, active:false, shift:!!e.shiftKey};
+}
+
+function onWindowMove (e) {
+  if (!G.match) return;
+  var p = eventWorld(e);
+  G.hover.x = clamp(p.x, 0, WORLD_W);
+  G.hover.y = clamp(p.y, 0, WORLD_H);
+  if (G.box && G.mouseDown) {
+    G.box.x1 = p.x;
+    G.box.y1 = p.y;
+    var dx = G.box.x1 - G.box.x0, dy = G.box.y1 - G.box.y0;
+    if (dx * dx + dy * dy > 0.6) G.box.active = true;
+  }
+}
+
+function onWindowUp (e) {
+  if (!G.match || e.button !== 0) { G.mouseDown = false; return; }
+  if (!G.box) { G.mouseDown = false; return; }
+  var box = G.box;
+  G.box = null;
+  G.mouseDown = false;
+  if (box.active) selectInBox(box, box.shift);
+  else handleClick({x:box.x0, y:box.y0}, box.shift);
+}
+
+function selectInBox (box, add) {
+  var m = G.match;
+  var x0 = Math.min(box.x0, box.x1), x1 = Math.max(box.x0, box.x1);
+  var y0 = Math.min(box.y0, box.y1), y1 = Math.max(box.y0, box.y1);
+  var hit = [];
+  for (var i = 0; i < m.units.length; i++) {
+    var u = m.units[i];
+    if (u.hp <= 0 || u.side !== 'player') continue;
+    if (u.x >= x0 - u.radius && u.x <= x1 + u.radius && u.y >= y0 - u.radius && u.y <= y1 + u.radius) {
+      hit.push(u.id);
+    }
+  }
+  if (!add) G.selection.length = 0;
+  for (var k = 0; k < hit.length; k++) {
+    if (G.selection.indexOf(hit[k]) < 0) G.selection.push(hit[k]);
+  }
+  G.selectedBuilding = null;
+  if (hit.length > 0 && typeof refreshCards === 'function') refreshCards();
+}
+
+function handleClick (p, shift) {
+  var m = G.match;
+  /* ① 己方单位：单选 / Shift 追加 */
+  var own = pickUnitAt(m, p, 'player');
+  if (own) {
+    if (!shift) G.selection.length = 0;
+    var idx = G.selection.indexOf(own.id);
+    if (idx >= 0 && shift) G.selection.splice(idx, 1);
+    else if (idx < 0) G.selection.push(own.id);
+    G.selectedBuilding = null;
+    refreshCards();
+    return;
+  }
+  var sel = getSelectedUnits(m);
+  if (sel.length === 0) {
+    var ownB = pickBuildingAt(m, p, 'player');
+    G.selectedBuilding = ownB || null;
+    updateSelectedInfo();
+    return;
+  }
+  /* ② 己方建筑：工程师前往维修 */
+  var ownB2 = pickBuildingAt(m, p, 'player');
+  if (ownB2) {
+    var engineers = sel.filter(function (u) { return u.role === 'ENGINEER'; });
+    if (engineers.length > 0) {
+      for (var i = 0; i < engineers.length; i++) {
+        engineers[i].order = {type:'repair', target:ownB2};
+        engineers[i].path = null;
+      }
+      toast('工程师前往维修 ' + ownB2.def.name);
+      return;
+    }
+    G.selectedBuilding = ownB2;
+    updateSelectedInfo();
+    return;
+  }
+  /* ③ 敌方单位 / 建筑：攻击 */
+  var foe = pickUnitAt(m, p, 'enemy') || pickBuildingAt(m, p, 'enemy');
+  if (foe) {
+    for (var j = 0; j < sel.length; j++) {
+      sel[j].order = {type:'attack', target:foe};
+      sel[j].path = null;
+    }
+    return;
+  }
+  /* ④ 矿脉：采矿车前往采集 */
+  var node = pickNodeAt(m, p);
+  if (node) {
+    var harvs = sel.filter(function (u) { return u.role === 'HARVESTER'; });
+    if (harvs.length === 0) { toast('请先选择采矿车再点击矿脉', true); return; }
+    for (var k = 0; k < harvs.length; k++) {
+      harvs[k].order = {type:'mine', nodeId:node.id};
+      harvs[k].path = null;
+    }
+    return;
+  }
+  /* ⑤ 中立资产：工程师占领 / 步兵驻守 */
+  var neu = pickNeutralAt(m, p);
+  if (neu) {
+    if (neu.role === 'BRIDGE') { toast('桥梁控制站不可占领，被摧毁后由工程师修复'); return; }
+    var ents = sel.filter(function (u) { return u.role === 'ENGINEER'; });
+    if (ents.length > 0) {
+      for (var q = 0; q < ents.length; q++) {
+        ents[q].order = {type:'capture', target:neu};
+        ents[q].path = null;
+      }
+      toast('工程师前往占领');
+      return;
+    }
+    if (neu.role === 'CIVIL') {
+      var infs = sel.filter(function (u) { return u.cat === 'inf'; });
+      if (infs.length === 0) { toast('需要工程师占领，或步兵驻守民用建筑群', true); return; }
+      var free = 5 - neu.garrison.length;
+      var moved = 0;
+      for (var r = 0; r < infs.length && moved < free; r++) {
+        if (dist2(infs[r], neu) > neu.radius + 8) continue;
+        garrisoneInto(m, neu, infs[r]);
+        moved++;
+      }
+      if (moved === 0) toast('步兵需靠近民用建筑群方可驻守', true);
+      else toast('已驻守 ' + moved + ' 名步兵（受伤 -50%）');
+      return;
+    }
+    toast('油井需由工程师占领', true);
+    return;
+  }
+  /* ⑥ 空地：移动 */
+  orderMove(sel, p);
+}
+
+function garrisoneInto (m, neu, unit) {
+  if (neu.garrison.length >= 5) return false;
+  neu.garrison.push({code:unit.code, side:unit.side, faction:unit.faction, hp:unit.hp, maxHp:unit.maxHp});
+  unit.hp = 0;
+  G.selection = G.selection.filter(function (id) { return id !== unit.id; });
+  return true;
+}
+
+function orderMove (units, p) {
+  var n = units.length;
+  for (var i = 0; i < n; i++) {
+    var u = units[i];
+    var ox = 0, oy = 0;
+    if (n > 1) {
+      var ring = 1.0 + Math.floor(i / 6) * 1.3;
+      var ang = (i % 6) / 6 * Math.PI * 2;
+      ox = Math.cos(ang) * ring;
+      oy = Math.sin(ang) * ring;
+    }
+    var tx = clamp(p.x + ox, 1, WORLD_W - 1);
+    var ty = clamp(p.y + oy, 1, WORLD_H - 1);
+    u.order = {type:'move', x:tx, y:ty};
+    u.path = null;
+    u.pathIndex = 0;
+    u.moveGoal = null;
+    if (u.role === 'HARVESTER') u.hstate = 'idle';
+  }
+}
+
+function tryPlace (p, keepMode) {
+  var m = G.match;
+  if (!m || !G.placing) return;
+  var code = G.placing.code;
+  var x = Math.round(p.x / GRID_SNAP) * GRID_SNAP;
+  var y = Math.round(p.y / GRID_SNAP) * GRID_SNAP;
+  var res = placeBuilding(m, 'player', code, x, y);
+  if (!res.ok) { toast(res.reason, true); return; }
+  var def = ASSETS[code];
+  toast('已下单：' + def.name + ' −' + def.cost + '，施工 ' + def.buildTime + ' 秒');
+  if (res.warn) toast('注意：' + res.warn + '（选中该建筑后按 Delete 可拆除）', true);
+  if (!keepMode) G.placing = null;
+}
+
+function bindCanvas () {
+  G.canvas = document.getElementById('cv');
+  G.ctx = G.canvas.getContext('2d');
+  G.canvas.addEventListener('mousedown', onCanvasDown, false);
+  G.canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); }, false);
+  window.addEventListener('mousemove', onWindowMove, false);
+  window.addEventListener('mouseup', onWindowUp, false);
+  window.addEventListener('resize', function () { layoutStage(); }, false);
+  layoutStage();
+}
+
+/* ============================================================================
+ * 十四、提示条与 HUD
+ * ========================================================================= */
+var TEST_MODE = false;
+var toastTimers = [];
+
+function toast (msg, bad) {
+  if (TEST_MODE) return;
+  var host = document.getElementById('toasts');
+  if (!host || !msg) return;
+  var el = document.createElement('div');
+  el.className = 'toast' + (bad ? ' bad' : '');
+  el.textContent = msg;
+  host.appendChild(el);
+  while (host.children.length > 4) host.removeChild(host.firstChild);
+  var timer = setTimeout(function () {
+    if (el.parentNode) el.parentNode.removeChild(el);
+    toastTimers = toastTimers.filter(function (t) { return t !== timer; });
+  }, 2600);
+  toastTimers.push(timer);
+}
+
+function clearToasts () {
+  for (var i = 0; i < toastTimers.length; i++) clearTimeout(toastTimers[i]);
+  toastTimers = [];
+  var host = document.getElementById('toasts');
+  if (host) host.innerHTML = '';
+}
+
+/** 单位页签的卡片列表（也是热键 1..7 的顺序） */
+function unitCardList () {
+  var f = G.match ? G.match.players.player.faction : 'CN';
+  var fa = FACTION_ASSETS[f];
+  return fa.inf.concat(fa.veh, [ASSETS['GEN_VEH_001']]);
+}
+
+/** 建筑页签的卡片列表 */
+function buildCardList () {
+  var f = G.match ? G.match.players.player.faction : 'CN';
+  var fa = FACTION_ASSETS[f];
+  return fa.bld.concat([ASSETS['GEN_BLD_005'], ASSETS['GEN_BLD_006'], ASSETS['GEN_BLD_002']], fa.def);
+}
+
+function buildCards () {
+  var m = G.match;
+  if (!m) return;
+  var host = document.getElementById('cards');
+  if (!host) return;
+  host.innerHTML = '';
+  var list = (G.tab === 'unit') ? unitCardList() : buildCardList();
+  for (var i = 0; i < list.length; i++) {
+    var def = list[i];
+    var btn = document.createElement('button');
+    btn.className = 'card';
+    btn.setAttribute('data-code', def.code);
+    var meta;
+    if (G.tab === 'unit') {
+      meta = def.buildTime + 's · 人口 ' + (def.pop || 0) + ' · 前置 ' + (def.prod ? ROLE_NAME[def.prod] : '—');
+    } else {
+      meta = def.buildTime + 's · ' + def.hp + 'HP · 前置 ' + (def.prereq ? ROLE_NAME[def.prereq] : '无');
+    }
+    btn.innerHTML =
+      '<span class="c-glyph">' + def.glyph + '</span>' +
+      '<span class="c-row1"><span class="c-name">' + def.name + '</span>' +
+      '<span class="c-cost">' + (def.cost > 0 ? def.cost : '—') + '</span></span>' +
+      '<span class="c-meta">' + meta + '</span>' +
+      '<span class="c-miss"></span>' +
+      (G.tab === 'unit' ? '<span class="c-key">' + (i + 1) + '</span>' : '');
+    btn.addEventListener('click', onCardClick.bind(null, def), false);
+    host.appendChild(btn);
+  }
+  refreshCards();
+}
+
+function refreshCards () {
+  var m = G.match;
+  if (!m) return;
+  var host = document.getElementById('cards');
+  if (!host) return;
+  var cards = host.querySelectorAll('.card');
+  for (var i = 0; i < cards.length; i++) {
+    var el = cards[i];
+    var def = ASSETS[el.getAttribute('data-code')];
+    if (!def) continue;
+    var missEl = el.querySelector('.c-miss');
+    if (G.tab === 'unit') {
+      var need = (def.prod && !hasRole(m, 'player', def.prod)) ? ROLE_NAME[def.prod] : null;
+      el.classList.toggle('dis', !!need);
+      if (missEl) missEl.textContent = need ? '缺 ' + need : '';
+    } else {
+      var missing = missingPrereq(m, 'player', def);
+      var blocked = !!missing || def.buildable === false;
+      el.classList.toggle('dis', blocked);
+      if (missEl) missEl.textContent = missing ? '缺 ' + missing : '';
+    }
+  }
+}
+
+function onCardClick (def) {
+  var m = G.match;
+  if (!m || m.over) return;
+  if (def.prod) {
+    var res = queueUnit(m, 'player', def.code);
+    if (!res.ok) { toast(res.reason, true); return; }
+    toast('已入队：' + def.name + '（−' + def.cost + '）');
+    warnLowPower(m);
+    updateHUD(true);
+    return;
+  }
+  /* 建筑 / 防御：进入放置模式 */
+  var miss = missingPrereq(m, 'player', def);
+  if (miss) { toast('缺少前置建筑：' + miss, true); return; }
+  if (def.buildable === false) { toast('该资产不可建造', true); return; }
+  if (m.players.player.money < def.cost) {
+    toast('资金不足（需 ' + def.cost + '，现有 ' + Math.floor(m.players.player.money) + '）', true);
+    return;
+  }
+  G.placing = {code:def.code};
+  toast('放置 ' + def.name + '：左键落位，右键取消');
+}
+
+function queueFromCard (code) {
+  var m = G.match;
+  if (!m || m.over || !code) return;
+  var res = queueUnit(m, 'player', code);
+  if (!res.ok) { toast(res.reason, true); return; }
+  toast('已入队：' + ASSETS[code].name + '（−' + ASSETS[code].cost + '）');
+  warnLowPower(m);
+  updateHUD(true);
+}
+
+/** 断电时给出可见提示（不静默降速） */
+function warnLowPower (m) {
+  var pw = computePower(m, 'player');
+  if (pw.drain > pw.supply) toast('电力不足：供 ' + pw.supply + ' / 耗 ' + pw.drain + '，生产与建造速度降至 45%', true);
+}
+
+function setTab (tab) {
+  G.tab = tab;
+  var tabs = document.querySelectorAll('#panel .tab');
+  for (var i = 0; i < tabs.length; i++) {
+    tabs[i].classList.toggle('active', tabs[i].getAttribute('data-tab') === tab);
+  }
+  buildCards();
+}
+
+function updateHUD (force) {
+  var m = G.match;
+  if (!m) return;
+  var p = m.players.player;
+  var pw = computePower(m, 'player');
+  var speed = powerSpeedFactor(pw.drain, pw.supply);
+
+  setText('hud-money', fmtInt(p.money));
+  setText('hud-rate', miningRate(m, 'player').toFixed(1) + ' 金/秒');
+  setText('hud-harv', String(countUnits(m, 'player', 'HARVESTER')));
+  var nodesLeft = 0;
+  for (var i = 0; i < m.nodes.length; i++) if (m.nodes[i].amount > 0) nodesLeft++;
+  setText('hud-nodes', String(nodesLeft));
+  setText('hud-power', pw.supply + '/' + pw.drain);
+  setText('hud-pop', getPop(m, 'player') + '/' + POP_CAP);
+
+  var pwEl = document.getElementById('hud-power');
+  if (pwEl) pwEl.classList.toggle('warn', speed < 1);
+  var warnEl = document.getElementById('hud-powerwarn');
+  if (warnEl) warnEl.classList.toggle('hidden', speed >= 1);
+
+  refreshCards();
+  setText('cnt-me', String(aliveCount(m, 'player').units));
+  setText('cnt-foe', String(aliveCount(m, 'enemy').units));
+  setText('stage-time', fmtTime(m.time));
+
+  renderQueue(m);
+  updateSelectedInfo();
+}
+
+function setText (id, txt) {
+  var el = document.getElementById(id);
+  if (el) el.textContent = txt;
+}
+
+var queueSig = '';
+
+function renderQueue (m) {
+  var host = document.getElementById('queue-body');
+  var cnt = document.getElementById('queue-count');
+  if (!host) return;
+  var q = m.players.player.queue;
+  if (cnt) cnt.textContent = q.length + ' / ' + QUEUE_CAP;
+  if (q.length === 0) {
+    if (queueSig !== '') {
+      queueSig = '';
+      host.innerHTML = '<div class="qempty">空闲</div>';
+    }
+    return;
+  }
+  var head = q[0];
+  var sig = q.length + '|' + head.code + '|' + (head.started ? 's' : 'p');
+  if (sig !== queueSig) {
+    queueSig = sig;
+    var html =
+      '<div class="qname"><span>' + head.def.name + '</span><span class="qtime"></span></div>' +
+      '<div class="qbar"><i></i></div>' +
+      '<div class="qlist">';
+    if (!head.started) {
+      html += '<span class="qchip" data-idx="0" title="点击取消并全额退款">取消 ' + head.def.name + '</span>';
+    }
+    for (var i = 1; i < q.length; i++) {
+      html += '<span class="qchip" data-idx="' + i + '" title="点击取消并全额退款">' + q[i].def.name + '</span>';
+    }
+    html += '</div>';
+    host.innerHTML = html;
+    var chips = host.querySelectorAll('.qchip');
+    for (var k = 0; k < chips.length; k++) {
+      chips[k].addEventListener('click', function () {
+        var idx = parseInt(this.getAttribute('data-idx'), 10);
+        var res = cancelQueue(m, 'player', idx);
+        if (!res.ok) { toast(res.reason, true); return; }
+        toast('已取消并全额退款');
+        updateHUD(true);
+      }, false);
+    }
+  }
+  /* 每帧只更新进度条与剩余秒数，不重建 DOM（避免点击被吞） */
+  var bar = host.querySelector('.qbar i');
+  var timeEl = host.querySelector('.qtime');
+  var pr = head.buildTime > 0 ? clamp(head.progress / head.buildTime, 0, 1) : 0;
+  if (bar) bar.style.width = (pr * 100).toFixed(1) + '%';
+  if (timeEl) {
+    timeEl.textContent = head.blocked
+      ? '人口不足，等待'
+      : (head.started
+        ? Math.max(0, head.buildTime - head.progress).toFixed(1) + 's'
+        : '待开工');
+  }
+}
+
+function updateSelectedInfo () {
+  var host = document.getElementById('selinfo');
+  var m = G.match;
+  if (!host || !m) return;
+  var sel = getSelectedUnits(m);
+  if (sel.length === 0) {
+    if (G.selectedBuilding && G.selectedBuilding.hp > 0) {
+      var b = G.selectedBuilding;
+      host.innerHTML =
+        '<div class="si-kind">建筑 · ' + ROLE_NAME[b.role] + '</div>' +
+        '<div class="si-name">' + b.def.name + (b.done ? '' : '（施工中 ' + Math.ceil(b.buildTotal - b.buildTimer) + 's）') + '</div>' +
+        '<div class="si-row"><span>HP <b>' + Math.ceil(b.hp) + '/' + b.maxHp + '</b></span>' +
+        '<span>伤害 <b>' + (b.def.dmg || 0) + '</b></span>' +
+        '<span>射程 <b>' + (b.def.range || '—') + '</b></span>' +
+        '<span>耗电 <b>' + (b.def.drain || 0) + '</b></span>' +
+        '<span>拆除 <b>Delete</b>（回收 0）</span></div>' +
+        '<div class="si-hpbar"><i style="width:' + clamp(b.hp / b.maxHp * 100, 0, 100).toFixed(0) + '%"></i></div>';
+      return;
+    }
+    host.innerHTML = '<div class="si-kind">未选中</div><div class="si-name">选择单位或建筑查看属性</div>';
+    return;
+  }
+  if (sel.length > 1) {
+    var kinds = {};
+    for (var i = 0; i < sel.length; i++) kinds[sel[i].def.name] = (kinds[sel[i].def.name] || 0) + 1;
+    var parts = [];
+    for (var k in kinds) parts.push(k + ' ×' + kinds[k]);
+    host.innerHTML =
+      '<div class="si-kind">已选择 ' + sel.length + ' 个单位</div>' +
+      '<div class="si-name">混编部队</div>' +
+      '<div class="si-row"><span>' + parts.join('，') + '</span></div>';
+    return;
+  }
+  var u = sel[0];
+  host.innerHTML =
+    '<div class="si-kind">' + (u.cat === 'inf' ? '步兵' : '载具') + ' · ' + ROLE_NAME[u.role] + '</div>' +
+    '<div class="si-name">' + u.def.name + '</div>' +
+    '<div class="si-row"><span>HP <b>' + Math.ceil(u.hp) + '/' + u.maxHp + '</b></span>' +
+    '<span>伤害 <b>' + (u.def.dmg || 0) + '</b></span>' +
+    '<span>射程 <b>' + (u.def.range || '—') + '</b></span>' +
+    '<span>移速 <b>' + u.def.speed + '</b></span></div>' +
+    (u.role === 'HARVESTER' ? '<div class="si-row"><span>载重 <b>' + Math.round(u.cargo) + '/' + HARVEST_CAP + '</b></span></div>' : '') +
+    '<div class="si-hpbar"><i style="width:' + clamp(u.hp / u.maxHp * 100, 0, 100).toFixed(0) + '%"></i></div>';
+}
+
+function hudTick (dt) {
+  G.hudAcc += dt;
+  if (G.hudAcc < 0.12) return;
+  G.hudAcc = 0;
+  updateHUD(false);
+}
+
+/* ============================================================================
+ * 十五、菜单 / 对局流程
+ * ========================================================================= */
+function showPage (id) {
+  var pages = ['page-campaign', 'page-codex', 'page-help'];
+  for (var i = 0; i < pages.length; i++) {
+    var el = document.getElementById(pages[i]);
+    if (el) el.classList.toggle('hidden', pages[i] !== id);
+  }
+  /* 打开自定义战役时刷新右侧地图缩略图（美术稿可能异步就位） */
+  if (id === 'page-campaign') {
+    updateMapPreview();
+    var list = document.querySelectorAll('#opt-map .map-item canvas');
+    for (var j = 0; j < list.length; j++) {
+      var item = list[j].parentNode.parentNode;
+      var mid = item && item.getAttribute ? item.getAttribute('data-map') : null;
+      if (mid && MAPS[mid]) drawMapThumb(list[j], MAPS[mid]);
+    }
+  }
+}
+
+function buildEmbers () {
+  var host = document.getElementById('embers');
+  if (!host) return;
+  var frag = document.createDocumentFragment();
+  for (var i = 0; i < 46; i++) {
+    var d = document.createElement('div');
+    d.className = 'ember';
+    d.style.left = (Math.random() * 100).toFixed(2) + '%';
+    d.style.animationDuration = (11 + Math.random() * 16).toFixed(1) + 's';
+    d.style.animationDelay = (-Math.random() * 26).toFixed(1) + 's';
+    var scale = (0.6 + Math.random() * 1.4).toFixed(2);
+    d.style.width = scale + 'px';
+    d.style.height = scale + 'px';
+    d.style.opacity = '0.6';
+    frag.appendChild(d);
+  }
+  host.appendChild(frag);
+}
+
+function makeFactionCard (fid, onPick) {
+  var f = FACTIONS[fid];
+  var el = document.createElement('div');
+  el.className = 'fcard';
+  el.setAttribute('data-faction', fid);
+  el.style.setProperty('--fc', f.rep);
+  el.innerHTML =
+    '<span class="fc-bar"></span>' +
+    '<div class="fc-name">' + f.name + '</div>' +
+    '<div class="fc-code">' + fid + ' · ' + f.en + '</div>' +
+    '<div class="fc-desc">' + f.desc + '</div>';
+  el.addEventListener('click', onPick, false);
+  return el;
+}
+
+/* ============================================================================
+ * 十四点五、地图缩略图（自定义战役页右侧预览 + 左侧地图卡小图）
+ *   有美术稿时以 docs/04-资产与美术/map/<地图>.png 为底图叠加战术标记；
+ *   缺图（如经 HTTP 预览服务访问、无法读取工程目录）时自动退化为程序化地貌。
+ * ========================================================================= */
+var MAP_ART = {};
+var MAP_ART_SRC = { gilded: '../docs/04-资产与美术/map/鎏金河谷.png' };
+
+function loadMapArt () {
+  Object.keys(MAP_ART_SRC).forEach(function (id) {
+    if (typeof Image === 'undefined') return;
+    var img = new Image();
+    img.onload = function () {
+      MAP_ART[id] = img;
+      /* 美术稿就位后重绘当前预览与小图 */
+      var cvs = document.getElementById('map-thumb');
+      if (cvs && G.cfg && MAPS[G.cfg.map]) drawMapThumb(cvs, MAPS[G.cfg.map]);
+      var list = document.querySelectorAll('#opt-map .map-item canvas');
+      for (var i = 0; i < list.length; i++) {
+        var item = list[i].parentNode.parentNode;
+        var mid = item && item.getAttribute ? item.getAttribute('data-map') : null;
+        if (mid && MAPS[mid]) drawMapThumb(list[i], MAPS[mid]);
+      }
+    };
+    img.onerror = function () { /* 缺图静默退化，不打断菜单 */ };
+    try { img.src = encodeURI(MAP_ART_SRC[id]); } catch (e) { /* 忽略 */ }
+  });
+}
+
+/** 把一张地图画进任意 canvas（自动适配尺寸） */
+function drawMapThumb (canvas, map) {
+  if (!canvas || !map || !canvas.getContext) return;
+  var W = canvas.width, H = canvas.height;
+  var ctx = canvas.getContext('2d');
+  if (!ctx || !W || !H) return;
+  var sx = W / WORLD_W, sy = H / WORLD_H;
+  var k = W / 1080;                     /* 字号缩放基准 */
+  var px = function (x) { return x * sx; };
+  var py = function (y) { return y * sy; };
+  var art = MAP_ART[map.id];
+
+  ctx.clearRect(0, 0, W, H);
+  var bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#0C1014');
+  bg.addColorStop(1, '#07090C');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  if (art) {
+    /* 美术稿 cover 铺满 + 压暗，作为地貌底图 */
+    var ar = art.width / art.height, cr = W / H;
+    var dw = W, dh = H, dx = 0, dy = 0;
+    if (ar > cr) { dh = H; dw = H * ar; dx = (W - dw) / 2; }
+    else { dw = W; dh = W / ar; dy = (H - dh) / 2; }
+    ctx.globalAlpha = 0.86;
+    ctx.drawImage(art, dx, dy, dw, dh);
+    ctx.globalAlpha = 1;
+    /* 小图（地图卡内 84×47）压暗更轻，保证缩略图能看清地貌 */
+    ctx.fillStyle = 'rgba(6,8,11,' + (W < 300 ? '0.26' : '0.40') + ')';
+    ctx.fillRect(0, 0, W, H);
+  } else {
+    /* 程序化地貌：西岸湿绿、东岸砂黄 + 河滩 */
+    var seed = 20261129;
+    var rnd = function () { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    for (var p = 0; p < 90; p++) {
+      var cx = rnd() * WORLD_W, cy = rnd() * WORLD_H;
+      var rr = (1.6 + rnd() * 5.5) * sx;
+      var west = cx < WORLD_W * 0.5;
+      ctx.fillStyle = west
+        ? 'rgba(78,116,74,' + (0.05 + rnd() * 0.09).toFixed(3) + ')'
+        : 'rgba(168,132,68,' + (0.05 + rnd() * 0.09).toFixed(3) + ')';
+      ctx.beginPath();
+      ellipsePath(ctx, cx * sx, cy * sy, rr, rr * (0.55 + rnd() * 0.5), rnd() * 3.14);
+      ctx.fill();
+    }
+    /* 河谷 */
+    var rv = map.river;
+    if (rv) {
+      ctx.fillStyle = 'rgba(190,164,104,0.16)';
+      ctx.fillRect(px(rv.x - rv.bank), 0, (rv.w + rv.bank * 2) * sx, H);
+      var wg = ctx.createLinearGradient(px(rv.x), 0, px(rv.x + rv.w), 0);
+      wg.addColorStop(0, 'rgba(40,80,102,0.92)');
+      wg.addColorStop(0.5, 'rgba(56,112,138,0.95)');
+      wg.addColorStop(1, 'rgba(34,70,92,0.9)');
+      ctx.fillStyle = wg;
+      ctx.fillRect(px(rv.x), 0, rv.w * sx, H);
+    }
+    var isl = map.island;
+    if (isl) {
+      ctx.beginPath();
+      ellipsePath(ctx, px(isl.x), py(isl.y), isl.r * sx, isl.r * 0.78 * sy, 0);
+      ctx.fillStyle = 'rgba(88,108,70,0.95)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(200,170,110,0.35)';
+      ctx.lineWidth = Math.max(1, k);
+      ctx.stroke();
+    }
+  }
+
+  /* 战术网格 */
+  ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (var gx = 16; gx < WORLD_W; gx += 16) {
+    ctx.moveTo(Math.round(px(gx)) + 0.5, 0);
+    ctx.lineTo(Math.round(px(gx)) + 0.5, H);
+  }
+  for (var gy = 16; gy < WORLD_H; gy += 16) {
+    ctx.moveTo(0, Math.round(py(gy)) + 0.5);
+    ctx.lineTo(W, Math.round(py(gy)) + 0.5);
+  }
+  ctx.stroke();
+
+  /* 道路 */
+  (map.roads || []).forEach(function (rd) {
+    ctx.fillStyle = 'rgba(232,163,61,0.13)';
+    ctx.fillRect(px(rd.x), py(rd.y), rd.w * sx, Math.max(1, rd.h * sy));
+  });
+
+  /* 桥（两座；南桥受桥梁控制站管辖） */
+  (map.bridges || [map.bridge]).forEach(function (br) {
+    ctx.fillStyle = 'rgba(220,214,200,0.5)';
+    ctx.fillRect(px(br.x), py(br.y), br.w * sx, br.h * sy);
+    ctx.strokeStyle = 'rgba(240,235,220,0.75)';
+    ctx.lineWidth = Math.max(1, k);
+    ctx.strokeRect(px(br.x) + 0.5, py(br.y) + 0.5, br.w * sx - 1, br.h * sy - 1);
+  });
+
+  /* 中立资产 */
+  (map.neutrals || []).forEach(function (n) {
+    var nx = px(n.x), ny = py(n.y);
+    if (n.role === 'BRIDGE') return;   /* 桥位已单独绘制 */
+    ctx.fillStyle = n.role === 'OIL' ? 'rgba(62,154,99,0.85)' : 'rgba(184,179,170,0.75)';
+    ctx.strokeStyle = 'rgba(10,12,16,0.9)';
+    ctx.lineWidth = Math.max(1, k);
+    var s2 = Math.max(2.5, 0.9 * sx);
+    ctx.beginPath();
+    ctx.arc(nx, ny, s2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  });
+
+  /* 矿脉 */
+  (map.nodes || []).forEach(function (n) {
+    var t = ORE_TYPES[n.type];
+    var nx = px(n.x), ny = py(n.y);
+    var r = Math.max(3, 2.1 * sx);
+    ctx.beginPath();
+    ctx.arc(nx, ny, r * 2.1, 0, Math.PI * 2);
+    ctx.fillStyle = rgba(t.color, 0.16);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(nx, ny, r, 0, Math.PI * 2);
+    ctx.fillStyle = rgba(t.color, 0.92);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(8,10,14,0.85)';
+    ctx.lineWidth = Math.max(1, k * 1.2);
+    ctx.stroke();
+  });
+
+  /* 双方基地 */
+  var baseColor = {
+    player: (FACTIONS[G.cfg.player] && FACTIONS[G.cfg.player].battle) || '#E8A33D',
+    enemy: (FACTIONS[G.cfg.enemy] && FACTIONS[G.cfg.enemy].battle) || '#D9433C'
+  };
+  [['player', map.bases.player, '玩家'], ['enemy', map.bases.enemy, 'AI']].forEach(function (it) {
+    var side = it[0], b = it[1], label = it[2];
+    var bx = px(b.x), by = py(b.y);
+    var bs = Math.max(5, 2.6 * sx);
+    ctx.fillStyle = rgba(baseColor[side], 0.9);
+    ctx.fillRect(bx - bs / 2, by - bs / 2, bs, bs);
+    ctx.strokeStyle = 'rgba(10,12,16,0.9)';
+    ctx.lineWidth = Math.max(1, k * 1.2);
+    ctx.strokeRect(bx - bs / 2, by - bs / 2, bs, bs);
+    if (W >= 420) {
+      ctx.font = '600 ' + Math.max(9, Math.round(13 * k)) + 'px "Microsoft YaHei",sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = rgba(baseColor[side], 0.95);
+      ctx.fillText(label, bx, by - bs / 2 - Math.max(4, 6 * k));
+    }
+  });
+
+  /* 外框 + 四角刻度 */
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
+  var tick = Math.max(6, 14 * k);
+  ctx.strokeStyle = 'rgba(232,163,61,0.55)';
+  ctx.lineWidth = Math.max(1, 1.5 * k);
+  [[0, 0, 1, 1], [W, 0, -1, 1], [0, H, 1, -1], [W, H, -1, -1]].forEach(function (c) {
+    ctx.beginPath();
+    ctx.moveTo(c[0] + c[2] * 1.5, c[1] + c[3] * tick);
+    ctx.lineTo(c[0] + c[2] * 1.5, c[1] + c[3] * 1.5);
+    ctx.lineTo(c[0] + c[2] * tick, c[1] + c[3] * 1.5);
+    ctx.stroke();
+  });
+
+  /* 指北针（仅大图） */
+  if (W >= 420) {
+    var nx2 = W - 30 * k, ny2 = 34 * k;
+    ctx.strokeStyle = 'rgba(232,163,61,0.65)';
+    ctx.lineWidth = Math.max(1, 1.4 * k);
+    ctx.beginPath();
+    ctx.moveTo(nx2, ny2 + 12 * k);
+    ctx.lineTo(nx2, ny2 - 8 * k);
+    ctx.moveTo(nx2 - 4 * k, ny2 - 2 * k);
+    ctx.lineTo(nx2, ny2 - 8 * k);
+    ctx.lineTo(nx2 + 4 * k, ny2 - 2 * k);
+    ctx.stroke();
+    ctx.font = Math.max(8, Math.round(10 * k)) + 'px "Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(232,163,61,0.7)';
+    ctx.fillText('N', nx2, ny2 + 26 * k);
+  }
+}
+
+/** 刷新右侧预览与地图信息 */
+function updateMapPreview () {
+  var map = getMap(G.cfg.map);
+  var cvs = document.getElementById('map-thumb');
+  if (cvs) drawMapThumb(cvs, map);
+  var nameEl = document.getElementById('mp-name');
+  if (nameEl) nameEl.textContent = map.name;
+  var enEl = document.getElementById('mp-en');
+  if (enEl) enEl.textContent = map.en;
+  var descEl = document.getElementById('mp-desc');
+  if (descEl) descEl.textContent = map.desc;
+  var cnt = {gold:0, gem:0, oil:0}, tot = 0;
+  (map.nodes || []).forEach(function (n) { cnt[n.type]++; tot += ORE_TYPES[n.type].total; });
+  var statsEl = document.getElementById('mp-stats');
+  if (statsEl) {
+    var rows = [
+      ['地图尺寸', WORLD_W + ' × ' + WORLD_H],
+      ['矿脉', (map.nodes || []).length + ' 片'],
+      ['配比', cnt.gold + ' 金 / ' + cnt.gem + ' 宝 / ' + cnt.oil + ' 油'],
+      ['总储量', fmtInt(tot)],
+      ['桥梁', (map.bridges || []).length + ' 座（南桥可断）'],
+      ['中立资产', (map.neutrals || []).length + ' 处']
+    ];
+    statsEl.innerHTML = rows.map(function (r) {
+      return '<div class="mp-stat"><span class="k">' + r[0] + '</span><span class="v">' + r[1] + '</span></div>';
+    }).join('');
+  }
+  var scEl = document.getElementById('mp-scale');
+  if (scEl) scEl.textContent = WORLD_W + ' × ' + WORLD_H + ' 战术网格 · ' + (map.nodes || []).length + ' 片矿脉';
+}
+
+function buildCampaignOptions () {
+  var hostP = document.getElementById('opt-player-faction');
+  var hostE = document.getElementById('opt-enemy-faction');
+  var hostM = document.getElementById('opt-map');
+  var hostMny = document.getElementById('opt-money');
+  if (!hostP || !hostE || !hostM || !hostMny) return;
+  hostP.innerHTML = '';
+  hostE.innerHTML = '';
+  hostM.innerHTML = '';
+  hostMny.innerHTML = '';
+
+  FACTION_IDS.forEach(function (fid) {
+    hostP.appendChild(makeFactionCard(fid, function () {
+      G.cfg.player = fid;
+      if (G.cfg.enemy === fid) G.cfg.enemy = 'RANDOM';
+      renderCampaignSelection();
+    }));
+    hostE.appendChild(makeFactionCard(fid, function () {
+      G.cfg.enemy = fid;
+      renderCampaignSelection();
+    }));
+  });
+  /* AI 随机 */
+  var randomCard = document.createElement('div');
+  randomCard.className = 'fcard';
+  randomCard.setAttribute('data-faction', 'RANDOM');
+  randomCard.style.setProperty('--fc', '#96918A');
+  randomCard.innerHTML =
+    '<span class="fc-bar"></span>' +
+    '<div class="fc-name">随机</div>' +
+    '<div class="fc-code">RANDOM</div>' +
+    '<div class="fc-desc">开局时从非玩家阵营中随机抽取</div>';
+  randomCard.addEventListener('click', function () {
+    G.cfg.enemy = 'RANDOM';
+    renderCampaignSelection();
+  }, false);
+  hostE.appendChild(randomCard);
+
+  Object.keys(MAPS).forEach(function (mid) {
+    var map = MAPS[mid];
+    var btn = document.createElement('button');
+    btn.className = 'map-item';
+    btn.setAttribute('data-map', mid);
+    btn.innerHTML =
+      '<span class="mi-thumb"><canvas width="168" height="94"></canvas></span>' +
+      '<span class="mi-txt">' +
+        '<span class="mi-name">' + map.name + '</span>' +
+        '<span class="mi-en">' + map.en + ' · 9 片矿脉 / 48,000 储量</span>' +
+        '<span class="mi-desc">' + map.desc + '</span>' +
+      '</span>' +
+      '<span class="mi-mark">已选</span>';
+    btn.addEventListener('click', function () {
+      G.cfg.map = mid;
+      renderCampaignSelection();
+    }, false);
+    hostM.appendChild(btn);
+    var cvs = btn.querySelector('canvas');
+    if (cvs) drawMapThumb(cvs, map);
+  });
+
+  [5000, 10000, 20000, 50000].forEach(function (money) {
+    var btn = document.createElement('button');
+    btn.className = 'optbtn';
+    btn.setAttribute('data-money', String(money));
+    btn.innerHTML = fmtInt(money) + (money === 10000 ? '<small>默认</small>' : '<small>开局资金</small>');
+    btn.addEventListener('click', function () {
+      G.cfg.money = money;
+      renderCampaignSelection();
+    }, false);
+    hostMny.appendChild(btn);
+  });
+
+  if (G.cfg.enemy === G.cfg.player) G.cfg.enemy = 'RANDOM';
+  renderCampaignSelection();
+}
+
+function renderCampaignSelection () {
+  var pCards = document.querySelectorAll('#opt-player-faction .fcard');
+  for (var i = 0; i < pCards.length; i++) {
+    var fid = pCards[i].getAttribute('data-faction');
+    pCards[i].classList.toggle('sel', fid === G.cfg.player);
+  }
+  var eCards = document.querySelectorAll('#opt-enemy-faction .fcard');
+  for (var j = 0; j < eCards.length; j++) {
+    var efid = eCards[j].getAttribute('data-faction');
+    eCards[j].classList.toggle('sel', efid === G.cfg.enemy);
+    eCards[j].classList.toggle('dim', efid === G.cfg.player);
+  }
+  var mBtns = document.querySelectorAll('#opt-map .map-item');
+  for (var k = 0; k < mBtns.length; k++) {
+    mBtns[k].classList.toggle('sel', mBtns[k].getAttribute('data-map') === G.cfg.map);
+  }
+  var nBtns = document.querySelectorAll('#opt-money .optbtn');
+  for (var n = 0; n < nBtns.length; n++) {
+    nBtns[n].classList.toggle('sel', parseInt(nBtns[n].getAttribute('data-money'), 10) === G.cfg.money);
+  }
+  updateMapPreview();
+  var sum = document.getElementById('cfg-summary');
+  if (sum) {
+    var enemyName = G.cfg.enemy === 'RANDOM' ? '随机' : FACTIONS[G.cfg.enemy].name;
+    sum.innerHTML = '<b>' + FACTIONS[G.cfg.player].name + '</b>  vs  ' + enemyName +
+      '   ·   <b>' + getMap(G.cfg.map).name + '</b>   ·   开局 <b>' + fmtInt(G.cfg.money) + '</b>';
+  }
+}
+
+function buildCodex () {
+  var host = document.getElementById('codex-body');
+  if (!host) return;
+  var groups = [['CN', '中国 CN（11 项）'], ['US', '美国 US（11 项）'], ['RU', '俄罗斯 RU（11 项）'], ['GEN', '通用 GEN（9 项）']];
+  var html = '';
+  groups.forEach(function (g) {
+    html += '<div class="cx-group">' + g[1] + '</div>';
+    var list = ASSET_LIST.filter(function (a) { return a.faction === g[0]; });
+    list.forEach(function (a) {
+      var nums = [];
+      if (a.cost >= 0) nums.push('造价 <b>' + a.cost + '</b>');
+      if (a.hp > 0) nums.push('HP <b>' + a.hp + '</b>');
+      if (a.dmg > 0) nums.push('伤害 <b>' + a.dmg + '</b>');
+      if (a.range > 0) nums.push('射程 <b>' + a.range + '</b>');
+      if (a.interval > 0) nums.push('间隔 <b>' + a.interval + '</b>');
+      if (a.speed) nums.push('移速 <b>' + a.speed + '</b>');
+      if (a.pop) nums.push('人口 <b>' + a.pop + '</b>');
+      if (a.supply) nums.push('供电 <b>' + a.supply + '</b>');
+      if (a.drain) nums.push('耗电 <b>' + a.drain + '</b>');
+      if (a.buildTime) nums.push('建造 <b>' + a.buildTime + 's</b>');
+      if (a.cost === -1) nums.push('<b>不可建造</b>');
+      html += '<div class="cx-card"><div class="cx-name">' + a.name + '</div>' +
+        '<div class="cx-code">' + a.code + ' · ' + ROLE_NAME[a.role] + '</div>' +
+        '<div class="cx-num">' + nums.join(' · ') + '</div></div>';
+    });
+  });
+  host.innerHTML = html;
+}
+
+function bindMenu () {
+  var list = document.getElementById('menu-list');
+  if (list) {
+    list.addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('.menu-item') : null;
+      if (!btn) return;
+      var act = btn.getAttribute('data-act');
+      if (act === 'campaign') showPage('page-campaign');
+      else if (act === 'codex') showPage('page-codex');
+      else if (act === 'help') showPage('page-help');
+    }, false);
+  }
+  var startBtn = document.getElementById('btn-start');
+  if (startBtn) startBtn.addEventListener('click', function () { startBattle(); }, false);
+  var b1 = document.getElementById('btn-cfg-back');
+  if (b1) b1.addEventListener('click', function () { showPage(null); }, false);
+  var b2 = document.getElementById('btn-codex-back');
+  if (b2) b2.addEventListener('click', function () { showPage(null); }, false);
+  var b3 = document.getElementById('btn-help-back');
+  if (b3) b3.addEventListener('click', function () { showPage(null); }, false);
+}
+
+function bindBattleButtons () {
+  var pause = document.getElementById('btn-pause');
+  if (pause) pause.addEventListener('click', function () { togglePause(); }, false);
+  var restart = document.getElementById('btn-restart');
+  if (restart) restart.addEventListener('click', function () { startBattle(G.cfg); }, false);
+  var menu = document.getElementById('btn-menu');
+  if (menu) menu.addEventListener('click', function () { exitToMenu(); }, false);
+  var tabs = document.querySelectorAll('#panel .tab');
+  for (var i = 0; i < tabs.length; i++) {
+    (function (tab) {
+      tab.addEventListener('click', function () { setTab(tab.getAttribute('data-tab')); }, false);
+    })(tabs[i]);
+  }
+  var again = document.getElementById('btn-again');
+  if (again) again.addEventListener('click', function () {
+    if (G.overlayMode === 'pause') { hideOverlay(); togglePause(false); }
+    else startBattle(G.cfg);
+  }, false);
+  var toMenu = document.getElementById('btn-tomenu');
+  if (toMenu) toMenu.addEventListener('click', function () { exitToMenu(); }, false);
+}
+
+var startBattleWarned = false;
+
+function startBattle (cfgOverride) {
+  var cfg = cfgOverride || G.cfg;
+  var resolved = {
+    player: cfg.player,
+    enemy: cfg.enemy,
+    map: cfg.map,
+    money: cfg.money
+  };
+  /* 非法地图 id 兜底：回落到 MAPS 第一项，避免 MAPS[resolved.map].name 抛错 */
+  if (!MAPS[resolved.map]) {
+    if (!startBattleWarned) {
+      startBattleWarned = true;
+      console.warn('[RA2_X] 未知地图 id "' + resolved.map + '"，已回落到 ' + defaultMapId());
+    }
+    resolved.map = defaultMapId();
+  }
+  if (resolved.enemy === 'RANDOM' || resolved.enemy === resolved.player) {
+    var pool = FACTION_IDS.filter(function (f) { return f !== resolved.player; });
+    resolved.enemy = pool[Math.floor(Math.random() * pool.length)];
+  }
+  G.cfg = resolved;
+
+  document.getElementById('menu-layer').classList.add('hidden');
+  showPage(null);
+  document.getElementById('battle-layer').classList.remove('hidden');
+  document.getElementById('result-layer').classList.add('hidden');
+
+  G.match = createMatch(resolved);
+  G.selection.length = 0;
+  G.selectedBuilding = null;
+  G.placing = null;
+  G.box = null;
+  G.mouseDown = false;
+  G.hudAcc = 0;
+  clearToasts();
+  queueSig = '';
+
+  setText('hud-mapname', G.match.mapName);
+  setText('hud-match', resolved.player + ' 对 ' + resolved.enemy + ' · ' + fmtInt(resolved.money) + ' 开局');
+  var pause = document.getElementById('btn-pause');
+  if (pause) { pause.textContent = '暂停'; pause.classList.remove('on'); }
+
+  setTab('unit');
+  layoutStage();
+  updateHUD(true);
+  toast('战役开始：' + getMap(resolved.map).name + ' · 空格暂停 · Esc 打开暂停面板');
+  startLoop();
+}
+
+function exitToMenu () {
+  G.match = null;
+  G.selection.length = 0;
+  G.selectedBuilding = null;
+  G.placing = null;
+  G.box = null;
+  G.mouseDown = false;
+  clearToasts();
+  hideOverlay();
+  document.getElementById('battle-layer').classList.add('hidden');
+  document.getElementById('menu-layer').classList.remove('hidden');
+  showPage(null);
+}
+
+function togglePause (force) {
+  var m = G.match;
+  if (!m || m.over) return;
+  m.paused = (force != null) ? force : !m.paused;
+  var btn = document.getElementById('btn-pause');
+  if (btn) {
+    btn.textContent = m.paused ? '继续' : '暂停';
+    btn.classList.toggle('on', m.paused);
+  }
+  if (m.paused) toast('已暂停（空格继续）');
+}
+
+function hideOverlay () {
+  var el = document.getElementById('result-layer');
+  if (el) el.classList.add('hidden');
+  G.overlayMode = null;
+}
+
+function openPauseOverlay () {
+  var m = G.match;
+  if (!m || m.over) return;
+  togglePause(true);
+  G.overlayMode = 'pause';
+  var title = document.getElementById('result-title');
+  if (title) {
+    title.textContent = '已暂停';
+    title.className = '';
+  }
+  setText('result-sub', 'PAUSED · 按空格继续');
+  var stats = document.getElementById('result-stats');
+  if (stats) stats.innerHTML = '';
+  var again = document.getElementById('btn-again');
+  if (again) again.textContent = '继续战斗';
+  document.getElementById('result-layer').classList.remove('hidden');
+}
+
+/** 对局结束回调（由 endMatch 触发） */
+function onMatchEnd (m, winner) {
+  if (TEST_MODE) return;
+  var win = winner === 'player';
+  G.overlayMode = 'end';
+  var title = document.getElementById('result-title');
+  if (title) {
+    title.textContent = win ? '胜利' : '失败';
+    title.className = win ? 'win' : 'lose';
+  }
+  setText('result-sub', win ? 'MISSION COMPLETE · 敌方已被全歼' : 'MISSION FAILED · 我方已被全歼');
+  var stats = document.getElementById('result-stats');
+  if (stats) {
+    var p = m.players.player;
+    var e = m.players.enemy;
+    stats.innerHTML =
+      '<div><span>对局时长</span><b>' + fmtTime(m.time) + '</b></div>' +
+      '<div><span>剩余资金</span><b>' + fmtInt(p.money) + '</b></div>' +
+      '<div><span>击杀</span><b>' + p.stats.kills + '</b></div>' +
+      '<div><span>损失</span><b>' + p.stats.losses + '</b></div>' +
+      '<div><span>我方存活单位</span><b>' + aliveCount(m, 'player').units + '</b></div>' +
+      '<div><span>敌方击杀</span><b>' + e.stats.kills + '</b></div>';
+  }
+  var again = document.getElementById('btn-again');
+  if (again) again.textContent = '再开一局';
+  document.getElementById('result-layer').classList.remove('hidden');
+}
+
+function onKeyDown (e) {
+  var m = G.match;
+  if (!m) return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (G.overlayMode === 'pause') { hideOverlay(); togglePause(false); }
+    else togglePause();
+    return;
+  }
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    if (G.placing) { G.placing = null; toast('已取消建筑放置'); return; }
+    if (G.overlayMode === 'pause') { hideOverlay(); togglePause(false); return; }
+    if (!m.over) openPauseOverlay();
+    return;
+  }
+  if (m.over) return;
+  /* Delete：拆除选中的己方建筑 / 防御（回收 0 金，立即恢复通行）。
+     放置模式、暂停、结算浮层期间不响应，避免误拆。 */
+  if (e.key === 'Delete' || e.code === 'Delete') {
+    if (G.placing) return;
+    if (m.paused || G.overlayMode) return;
+    e.preventDefault();
+    var target = G.selectedBuilding;
+    if (!target) { toast('请先左键选中要拆除的己方建筑，再按 Delete', true); return; }
+    var dres = demolishBuilding(m, 'player', target);
+    if (!dres.ok) { toast(dres.reason, true); return; }
+    toast('已拆除 ' + dres.name + '，回收 0 金');
+    updateHUD(true);
+    return;
+  }
+  if (e.key >= '1' && e.key <= '7') {
+    var list = unitCardList();
+    var idx = parseInt(e.key, 10) - 1;
+    if (list[idx]) queueFromCard(list[idx].code);
+  }
+}
+
+/* ============================================================================
+ * 十六、主循环（单次 requestAnimationFrame）
+ * ========================================================================= */
+function startLoop () {
+  if (G.raf) return;
+  G.lastFrame = 0;
+  var frame = function (ts) {
+    G.raf = requestAnimationFrame(frame);
+    if (!G.lastFrame) G.lastFrame = ts;
+    var dt = (ts - G.lastFrame) / 1000;
+    G.lastFrame = ts;
+    if (dt > MAX_DT) dt = MAX_DT;
+    if (dt < 0) dt = 0;
+    var m = G.match;
+    if (!m) {
+      /* 无对局时不渲染，避免空转 */
+      return;
+    }
+    if (!m.paused && !m.over) updateMatch(m, dt);
+    draw();
+    hudTick(dt);
+  };
+  G.raf = requestAnimationFrame(frame);
+}
+
+/* ============================================================================
+ * 十七、自检（?test=1）
+ * ========================================================================= */
+function runSelfTest () {
+  var lines = [];
+  var passCount = 0;
+  var failCount = 0;
+
+  function ok (name, cond, expect, actual) {
+    if (cond) {
+      passCount++;
+      lines.push('[自检] ' + name + ' → 通过');
+    } else {
+      failCount++;
+      lines.push('[自检] ' + name + ' → 失败（期望 ' + expect + '，实际 ' + actual + '）');
+    }
+  }
+
+  /* 1. 资产表 */
+  var cnt = {CN:0, US:0, RU:0, GEN:0};
+  var codes = {};
+  ASSET_LIST.forEach(function (a) {
+    cnt[a.faction] = (cnt[a.faction] || 0) + 1;
+    codes[a.code] = (codes[a.code] || 0) + 1;
+  });
+  var dup = Object.keys(codes).filter(function (c) { return codes[c] !== 1; });
+  ok('资产表：三阵营各 11 项 + 通用 9 项 = 42，编号唯一',
+    cnt.CN === 11 && cnt.US === 11 && cnt.RU === 11 && cnt.GEN === 9 && ASSET_LIST.length === 42 && dup.length === 0,
+    'CN11/US11/RU11/GEN9/总42/无重复',
+    'CN' + cnt.CN + '/US' + cnt.US + '/RU' + cnt.RU + '/GEN' + cnt.GEN + '/总' + ASSET_LIST.length + '/重复' + dup.length);
+
+  /* 2. 开局编队与人口 */
+  var m = createMatch({player:'CN', enemy:'RU', map:defaultMapId(), money:10000});
+  var pu = m.units.filter(function (u) { return u.side === 'player'; });
+  var pb = m.buildings.filter(function (b) { return b.side === 'player'; });
+  var eu = m.units.filter(function (u) { return u.side === 'enemy'; });
+  var eb = m.buildings.filter(function (b) { return b.side === 'enemy'; });
+  var pop = getPop(m, 'player');
+  ok('编队：每方 2 步兵+1 工程师+1 矿车+4 建筑，人口 4',
+    pu.length === 4 && pb.length === 4 && eu.length === 4 && eb.length === 4 && pop === 4,
+    '我方 4 机动 + 4 建筑，人口 4',
+    '我方 ' + pu.length + ' 机动 / ' + pb.length + ' 建筑，人口 ' + pop + '；敌方 ' + eu.length + ' / ' + eb.length);
+
+  /* 3. 矿脉配比与总储量（遍历当前全部地图） */
+  var oreDetail = [];
+  var oreOk = true;
+  Object.keys(MAPS).forEach(function (mid) {
+    var mm = createMatch({player:'CN', enemy:'RU', map:mid, money:10000});
+    var c = {gold:0, gem:0, oil:0}, tot = 0;
+    mm.nodes.forEach(function (n) { c[n.type]++; tot += n.amount; });
+    if (!(c.gold === 4 && c.gem === 3 && c.oil === 2 && tot === 48000)) oreOk = false;
+    oreDetail.push(mid + ' 金' + c.gold + '/宝' + c.gem + '/油' + c.oil + ' 总' + tot);
+  });
+  ok('矿脉：黄金 4 / 宝石 3 / 油田 2，总储量 48000', oreOk, '金4/宝3/油2/总48000', oreDetail.join('；'));
+
+  /* 4. 电力基线 */
+  var pw = computePower(m, 'player');
+  ok('电力：开局耗 50 / 供 100 / 净 +50',
+    pw.drain === 50 && pw.supply === 100 && pw.supply - pw.drain === 50,
+    '耗 50 / 供 100 / 净 +50',
+    '耗 ' + pw.drain + ' / 供 ' + pw.supply + ' / 净 ' + (pw.supply - pw.drain));
+
+  /* 5. 入队扣费 */
+  var r1 = queueUnit(m, 'player', 'CN_INF_001');
+  ok('扣费：10000 → 9900（解放军 100），队列 1',
+    r1.ok && m.players.player.money === 9900 && m.players.player.queue.length === 1,
+    '资金 9900，队列 1',
+    '资金 ' + m.players.player.money + '，队列 ' + m.players.player.queue.length);
+
+  /* 6. 取消未开工项全额退款 */
+  var r2 = cancelQueue(m, 'player', 0);
+  ok('退款：取消未开工项 9900 → 10000',
+    r2.ok && m.players.player.money === 10000 && m.players.player.queue.length === 0,
+    '资金 10000，队列 0',
+    '资金 ' + m.players.player.money + '，队列 ' + m.players.player.queue.length);
+
+  /* 7. 采矿扣减 */
+  var m2 = createMatch({player:'CN', enemy:'RU', map:defaultMapId(), money:10000});
+  var goldNode = null;
+  m2.nodes.forEach(function (n) { if (!goldNode && n.type === 'gold') goldNode = n; });
+  var harv = m2.units.filter(function (u) { return u.side === 'player' && u.role === 'HARVESTER'; })[0];
+  var beforeAmt = goldNode.amount;
+  harv.x = goldNode.x + 3.2;
+  harv.y = goldNode.y;
+  harv.cargo = 0;
+  harv.nodeId = goldNode.id;
+  harv.hstate = 'mining';
+  for (var i7 = 0; i7 < 400; i7++) updateHarvester(m2, harv, 1 / 60);
+  var mined = beforeAmt - goldNode.amount;
+  ok('采矿：黄金矿 6500 → 6400（采出 100）',
+    Math.abs(goldNode.amount - 6400) < 0.5 && Math.abs(mined - 100) < 0.5,
+    '6500 → 6400（采出 100）',
+    '6500 → ' + round2(goldNode.amount) + '（采出 ' + round2(mined) + '）');
+
+  /* 8. 建筑树 */
+  var treeOk = ASSETS['CN_DEF_003'].prereq === 'BARRACKS' &&
+    ASSETS['CN_DEF_001'].prereq === 'BARRACKS' &&
+    ASSETS['CN_BLD_001'].prereq === 'CENTER' &&
+    !ASSETS['GEN_BLD_001'].prereq;
+  var cyc = false;
+  ASSET_LIST.forEach(function (a) {
+    if (!a.prereq) return;
+    var cur = a, guard = 0;
+    while (cur && cur.prereq && guard++ < 20) {
+      var next = null;
+      for (var k = 0; k < ASSET_LIST.length; k++) {
+        if (ASSET_LIST[k].role === cur.prereq && ASSET_LIST[k].cat === 'bld') { next = ASSET_LIST[k]; break; }
+      }
+      if (!next) { cyc = true; break; }
+      cur = next;
+    }
+    if (guard >= 20) cyc = true;
+  });
+  ok('建筑树：城墙/机枪堡前置=兵营，兵营=建造中心，无环', treeOk && !cyc,
+    '城墙/机枪堡=兵营，兵营=建造中心，无环', '链完整=' + treeOk + '，无环=' + !cyc);
+
+  /* 9. 城墙扣费与阻挡（不分敌我） */
+  var m3 = createMatch({player:'CN', enemy:'RU', map:defaultMapId(), money:10000});
+  var wallRes = placeBuilding(m3, 'player', 'CN_DEF_003', 30, 60);
+  var moneyAfterWall = m3.players.player.money;
+  var wallBlocked = false;
+  if (wallRes.ok) {
+    var wall = wallRes.building;
+    wall.buildTimer = wall.buildTotal;
+    updateBuildings(m3, 0.05);
+    ensureGrid(m3);
+    wallBlocked = isCellBlocked(m3, 30, 60);
+  }
+  ok('城墙：放置扣 200（10000 → 9800），阻挡己方=true 敌方=true',
+    wallRes.ok && moneyAfterWall === 9800 && wallBlocked === true,
+    '资金 9800，阻挡 己方/敌方 均 true',
+    '资金 ' + moneyAfterWall + '，阻挡=' + wallBlocked + '（阻挡网格与阵营无关）');
+
+  /* 10. 断电系数 */
+  ok('断电：耗电>供电时速度系数 0.45',
+    powerSpeedFactor(120, 100) === 0.45 && powerSpeedFactor(100, 100) === 1 && powerSpeedFactor(50, 100) === 1,
+    '120/100 → 0.45；100/100 → 1',
+    '120/100 → ' + powerSpeedFactor(120, 100) + '；100/100 → ' + powerSpeedFactor(100, 100));
+
+  /* 11. 人口上限 */
+  var popRes = queueUnit(m3, 'player', 'CN_INF_001', {popOverride:POP_CAP});
+  ok('人口：上限 100，超限拒绝',
+    popRes.ok === false && POP_CAP === 100,
+    '100+1 被拒绝，上限 100',
+    '拒绝=' + (popRes.ok === false) + '（' + popRes.reason + '），上限 ' + POP_CAP);
+
+  /* 12. 单位属性终值 */
+  var infDef = ASSETS['CN_INF_001'];
+  ok('属性：解放军 HP125 射程5.0 间隔0.80 移速3.5',
+    infDef.hp === 125 && infDef.range === 5.0 && infDef.interval === 0.8 && infDef.speed === 3.5,
+    'HP125 / 射程5.0 / 间隔0.80 / 移速3.5',
+    'HP' + infDef.hp + ' / 射程' + infDef.range + ' / 间隔' + infDef.interval + ' / 移速' + infDef.speed);
+
+  /* 13. 工程师占领油井 */
+  var m4 = createMatch({player:'CN', enemy:'RU', map:defaultMapId(), money:10000});
+  var oil = m4.neutrals.filter(function (n) { return n.role === 'OIL'; })[0];
+  var eng = m4.units.filter(function (u) { return u.side === 'player' && u.role === 'ENGINEER'; })[0];
+  eng.x = oil.x + 2.0;
+  eng.y = oil.y;
+  eng.order = {type:'capture', target:oil};
+  for (var i13 = 0; i13 < 70; i13++) updateEngineer(m4, eng, 0.05);
+  var moneyBefore = m4.players.player.money;
+  updateEconomy(m4, 1.0);
+  var oilGain = m4.players.player.money - moneyBefore;
+  ok('中立占领：工程师 3s 占领油井，+10 金/秒',
+    oil.owner === 'player' && Math.abs(oilGain - 10) < 0.01,
+    '归属=player，1 秒收益 10',
+    '归属=' + oil.owner + '，1 秒收益 ' + round2(oilGain));
+
+  /* 14. 桥梁摧毁与修复（取桥面上远离控制站本体的一点做通行判定） */
+  var m5 = createMatch({player:'CN', enemy:'RU', map:defaultMapId(), money:10000});
+  var bridge = m5.neutrals.filter(function (n) { return n.role === 'BRIDGE'; })[0];
+  var deckX = m5.mapBridge.x + 2;
+  var deckY = m5.mapBridge.y + m5.mapBridge.h / 2;
+  damageEntity(m5, bridge, 9999, null);
+  ensureGrid(m5);
+  var brokenOk = (bridge.passable === false) && isCellBlocked(m5, deckX, deckY);
+  var eng2 = m5.units.filter(function (u) { return u.side === 'player' && u.role === 'ENGINEER'; })[0];
+  eng2.x = bridge.x + 3.0;
+  eng2.y = bridge.y;
+  eng2.order = null;
+  for (var i14 = 0; i14 < 110; i14++) updateEngineer(m5, eng2, 0.05);
+  ensureGrid(m5);
+  var repaired = (bridge.passable === true) && !isCellBlocked(m5, deckX, deckY);
+  ok('桥梁：摧毁后通行=false，修复 5s 后=true', brokenOk && repaired,
+    '摧毁后 false，修复后 true', '摧毁后 ' + brokenOk + '，修复后 ' + repaired);
+
+  lines.push('[自检] 结果：通过 ' + passCount + ' / 失败 ' + failCount);
+
+  var text = lines.join('\n');
+  var pre = document.getElementById('testlog');
+  if (pre) {
+    pre.classList.remove('hidden');
+    pre.textContent = '[自检] RA2_X 战斗原型 · 无头逻辑自检\n\n' + text + '\n';
+  }
+  for (var li = 0; li < lines.length; li++) console.log(lines[li]);
+  if (failCount === 0) console.log('[自检] 全部通过');
+  else console.warn('[自检] 存在失败项：' + failCount);
+  return {pass:passCount, fail:failCount, lines:lines};
+}
+
+/* ============================================================================
+ * 十八、启动
+ * ========================================================================= */
+function boot () {
+  buildEmbers();
+  bindMenu();
+  bindCanvas();
+  bindBattleButtons();
+  buildCampaignOptions();
+  buildCodex();
+  loadMapArt();
+  document.addEventListener('keydown', onKeyDown, false);
+
+  if (/[?&]test=1/.test(location.search)) {
+    TEST_MODE = true;
+    document.getElementById('menu-layer').classList.add('hidden');
+    document.getElementById('battle-layer').classList.add('hidden');
+    runSelfTest();
+    return;
+  }
+  startLoop();
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', boot, false);
+} else {
+  boot();
+}
+</script>
+</body>
+</html>

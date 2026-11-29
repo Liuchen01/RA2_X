@@ -1,0 +1,22 @@
+{
+    "name": "RA2X.Bootstrap",
+    "rootNamespace": "RA2X.Bootstrap",
+    "references": [
+        "RA2X.Core",
+        "RA2X.Data",
+        "RA2X.Battle",
+        "RA2X.UI",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -1,0 +1,20 @@
+{
+    "name": "RA2X.UI",
+    "rootNamespace": "RA2X.UI",
+    "references": [
+        "RA2X.Core",
+        "RA2X.Data",
+        "RA2X.Battle",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

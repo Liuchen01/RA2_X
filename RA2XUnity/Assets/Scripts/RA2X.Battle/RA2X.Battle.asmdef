@@ -1,0 +1,18 @@
+{
+    "name": "RA2X.Battle",
+    "rootNamespace": "RA2X.Battle",
+    "references": [
+        "RA2X.Core",
+        "RA2X.Data",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

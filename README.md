@@ -43,11 +43,14 @@ RA2XUnity/            Unity 工程（待创建）
   Packages/
   ProjectSettings/
 docs/                 产品、技术、开发、资产文档
+logs/                 全部日志统一存放（内容不入库，保留 README）
 tools/                辅助脚本（待创建）
 Screenshots/          验收截图输出（自动创建，不入库）
 ```
 
-`Library/`、`Temp/`、`Obj/`、`Logs/`、`UserSettings/`、`Builds/`、`Screenshots/` 和 IDE 本地文件不会提交。
+`Library/`、`Temp/`、`Obj/`、`UserSettings/`、`Builds/`、`logs/`、`Screenshots/` 和 IDE 本地文件不会提交。
+
+构建、编译、资产生成等命令产生的日志统一写入 `logs/`，命名约定见 [logs/README.md](logs/README.md)。
 
 ## 文档入口
 

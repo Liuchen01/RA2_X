@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 848f62085b714974089489b074171b5b, type: 3}
+  m_Name: Faction_RU
+  m_EditorClassIdentifier: 
+  id: 2
+  displayName: "\u4FC4\u7F57\u65AF"
+  representativeColor: {r: 0.55, g: 0.35, b: 0.64, a: 1}
+  battleColor: {r: 0.85, g: 0.26, b: 0.24, a: 1}
+  hitPointMultiplier: 1.15
+  moveSpeedMultiplier: 0.95
+  startingUnits:
+  - RU_INF_001
+  - RU_INF_002
+  startingBuildings:
+  - GEN_BLD_001
+  - RU_BLD_001
+  - GEN_BLD_005
+  - GEN_BLD_002

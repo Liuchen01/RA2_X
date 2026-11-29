@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: db2df15d9090e2a4aad5778a99668e40, type: 3}
+  m_Name: CN_DEF_001
+  m_EditorClassIdentifier: 
+  code: CN_DEF_001
+  displayName: "\u673A\u67AA\u5821"
+  role: "\u9632\u5FA1"
+  category: 3
+  faction: 0
+  cost: 400
+  population: 0
+  powerDrain: 0
+  powerSupply: 0
+  damage: 20
+  hitPoints: 600
+  range: 6
+  fireInterval: 1
+  moveSpeed: 0
+  radius: 2.5
+  portrait: {fileID: 0}
+  unitPrefab: {fileID: 0}
+  prerequisites:
+  - CN_BLD_001
+  buildSeconds: 5

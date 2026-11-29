@@ -1,0 +1,25 @@
+{
+    "name": "RA2X.Bootstrap.Editor",
+    "rootNamespace": "RA2X.Bootstrap.Editor",
+    "references": [
+        "RA2X.Core",
+        "RA2X.Data",
+        "RA2X.Battle",
+        "RA2X.UI",
+        "RA2X.Bootstrap",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
